@@ -5,7 +5,8 @@ import { apiFetch } from "@/lib/api";
 import { HelpHint } from "@/components/guide/HelpHint";
 import { roleLabels } from "@/lib/me";
 import type { InternalData, TeamMember } from "@/lib/internalApi";
-import { fieldClassCompact } from "@/components/kit";
+import { Avatar, AvatarStack, fieldClassCompact } from "@/components/kit";
+import { crewFaces } from "@/lib/internalApi";
 
 const TASKS = ["Diagnóstico", "Elétrica", "Mecânica", "Montagem", "Teste"];
 
@@ -87,6 +88,10 @@ export function TeamSection({ data, onChanged }: Props) {
     return (
       <section className="space-y-2 rounded-3xl border border-border bg-card p-5" data-tour="team">
         <h2 className="text-lg font-semibold">Equipe nesta OS</h2>
+        <div className="flex items-center gap-3">
+          <AvatarStack faces={crewFaces(data)} size="md" />
+          <p className="text-sm text-muted-foreground">Responsável: {data.responsible.name}</p>
+        </div>
         {data.my_share_percent !== null ? (
           <p className="text-sm">
             Sua parte nesta OS: {data.my_share_percent}%
@@ -108,6 +113,15 @@ export function TeamSection({ data, onChanged }: Props) {
           text="Marque quem ajudou, com o quê e quanto da OS (%). A sua parte é o que sobra. Isso vira a base da comissão."
         />
       </h2>
+
+      <div className="flex items-center gap-3">
+        <AvatarStack faces={crewFaces(data)} size="md" max={6} />
+        <p className="text-sm text-muted-foreground">
+          {data.participants.length === 0
+            ? `Só ${data.responsible.name} nesta OS.`
+            : `${data.responsible.name} e mais ${data.participants.length} ${data.participants.length === 1 ? "ajudante" : "ajudantes"}.`}
+        </p>
+      </div>
 
       {can.change_responsible && team.length > 0 && (
         <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -146,6 +160,7 @@ export function TeamSection({ data, onChanged }: Props) {
                       onChange={(e) => patchRow(m.user_id, { checked: e.target.checked })}
                       className="h-5 w-5 accent-lime-400"
                     />
+                    <Avatar face={m} size="sm" />
                     {m.name} <span className="text-xs text-muted-foreground">({roleLabels[m.role]})</span>
                   </label>
 
@@ -202,10 +217,16 @@ export function TeamSection({ data, onChanged }: Props) {
           </Button>
         </>
       ) : (
-        <ul className="space-y-1 text-sm">
-          <li>{data.responsible.name} (responsável): {data.responsible_share_percent}%</li>
+        <ul className="space-y-2 text-sm">
+          <li className="flex items-center gap-2">
+            <Avatar face={data.responsible} size="sm" />
+            {data.responsible.name} (responsável): {data.responsible_share_percent}%
+          </li>
           {data.participants.map((p) => (
-            <li key={p.user_id}>{p.name}: {p.share_percent}% — {p.task}</li>
+            <li key={p.user_id} className="flex items-center gap-2">
+              <Avatar face={p} size="sm" />
+              {p.name}: {p.share_percent}% — {p.task}
+            </li>
           ))}
         </ul>
       )}

@@ -28,6 +28,8 @@ const PublicServiceOrderPage = lazy(() => import('./pages/PublicServiceOrderPage
 const OsSheetPage = lazy(() => import('./pages/OsSheetPage').then((m) => ({ default: m.OsSheetPage })))
 const OsOfficePage = lazy(() => import('./pages/OsOfficePage').then((m) => ({ default: m.OsOfficePage })))
 const OsWorkPage = lazy(() => import('./pages/OsWorkPage').then((m) => ({ default: m.OsWorkPage })))
+const YardBoardPage = lazy(() => import('./pages/YardBoardPage').then((m) => ({ default: m.YardBoardPage })))
+const YardScreensPage = lazy(() => import('./pages/YardScreensPage').then((m) => ({ default: m.YardScreensPage })))
 const OsFinishPage = lazy(() => import('./pages/OsFinishPage').then((m) => ({ default: m.OsFinishPage })))
 
 function PageLoader() {
@@ -109,6 +111,16 @@ function App() {
             element={
               <AppShell>
                 <CarHistoryPage />
+              </AppShell>
+            }
+          />
+          {/* TV do pátio: tela cheia, sem menu e sem login (a TV autentica pelo próprio token) */}
+          <Route path="/patio" element={<YardBoardPage />} />
+          <Route
+            path="/tv-patio"
+            element={
+              <AppShell>
+                <YardScreensPage />
               </AppShell>
             }
           />

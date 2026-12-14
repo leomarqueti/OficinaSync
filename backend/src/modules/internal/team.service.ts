@@ -5,6 +5,8 @@ import { ServiceOrders } from '../serviceOrder/serviceOrder.entity';
 import { Status } from '../serviceOrder/status.enum';
 import { Users } from '../users/users.entity';
 import { UsersService } from '../users/users.service';
+import { MinioService } from '../minio/minio.service';
+import { avatarUrlOf } from '../users/avatar';
 import { SetParticipantsDto } from './dto/participants.dto';
 import { isOffice, responsibleShare, validateShares } from './internal-access';
 import { InternalContextService, OrderContext } from './internal-context.service';
@@ -23,6 +25,7 @@ export class TeamService {
     private readonly participants: Repository<ServiceOrderParticipants>,
     private readonly usersService: UsersService,
     private readonly context: InternalContextService,
+    private readonly minio: MinioService,
   ) {}
 
   /** Funcionários ativos da oficina do usuário (sem e-mail). */
@@ -35,7 +38,14 @@ export class TeamService {
       order: { name: 'ASC' },
     });
 
-    return staff.map((u) => ({ user_id: u.user_id, name: u.name, role: u.role }));
+    return Promise.all(
+      staff.map(async (u) => ({
+        user_id: u.user_id,
+        name: u.name,
+        role: u.role,
+        avatar_url: await avatarUrlOf(this.minio, u),
+      })),
+    );
   }
 
   async setNotes(orderId: number, userId: number, notes: string) {
@@ -68,7 +78,9 @@ export class TeamService {
     ctx.order.responsible = next;
     await this.orders.save(ctx.order);
 
-    return { responsible: { user_id: next.user_id, name: next.name } };
+    return {
+      responsible: { user_id: next.user_id, name: next.name, avatar_url: await avatarUrlOf(this.minio, next) },
+    };
   }
 
   async listParticipants(ctx: OrderContext) {
@@ -77,12 +89,15 @@ export class TeamService {
       relations: { user: true },
       order: { participant_id: 'ASC' },
     });
-    const all = rows.map((r) => ({
-      user_id: r.user.user_id,
-      name: r.user.name,
-      share_percent: r.share_percent,
-      task: r.task,
-    }));
+    const all = await Promise.all(
+      rows.map(async (r) => ({
+        user_id: r.user.user_id,
+        name: r.user.name,
+        avatar_url: await avatarUrlOf(this.minio, r.user),
+        share_percent: r.share_percent,
+        task: r.task,
+      })),
+    );
 
     const responsiblePct = responsibleShare(all.map((p) => p.share_percent));
 

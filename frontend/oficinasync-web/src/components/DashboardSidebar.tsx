@@ -1,4 +1,4 @@
-import { Car, Home, LogOut, Percent, Radio, Settings, Users, Wrench } from "lucide-react";
+import { Car, Home, LogOut, Percent, Radio, Settings, Tv, Users, Wrench } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BrandLogo, BrandSymbol } from "@/components/brand/BrandLogo";
 import { ModeSwitch } from "@/components/shell/ModeSwitch";
@@ -30,6 +30,7 @@ export function DashboardSidebar() {
     { to: "/veiculos", label: "Veículos", icon: Car },
     { to: "/equipe", label: "Equipe", icon: Wrench, show: me?.role === "owner" },
     { to: "/comissoes", label: isOfficeRole(me?.role) ? "Comissões" : "Minhas comissões", icon: Percent },
+    { to: "/tv-patio", label: "TV do pátio", icon: Tv, show: isOfficeRole(me?.role) },
     { to: "/scanner", label: "Scanner", icon: Radio, show: import.meta.env.VITE_FEATURE_OBD === "true" },
     { to: "/configuracoes", label: "Configurações", icon: Settings },
   ];

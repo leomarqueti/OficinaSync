@@ -558,6 +558,27 @@ Spec: `docs/superpowers/specs/2026-10-21-funcionario-sem-email-design.md`; plano
   - `ui-tests/e2e/funcionario-pin.spec.ts`;
   - o `test-app.ts` passou a ter `trust proxy` (o `X-Forwarded-For` separa o limite por IP nos testes).
 
+### Foto do funcionário (rosto redondo nas OS) (feito, 2026-12-14, branch `feat/foto-funcionario`)
+
+Pedido do Leonardo: o escritório ver de relance quem está trabalhando em cada carro.
+
+- **Banco** (migration `UserAvatar`): `users.avatar_object_name` e `users.avatar_size`, opcionais. A foto vai pro mesmo bucket do MinIO, pasta `avatars/` (`MinioService.upload(file, { onlyImages: true, folder: 'avatars' })`), e **entra na cota** da oficina (`MediaService.getTenantUsageBytes` soma `avatar_size`).
+- **Quem troca** (`canEditAvatar`, `users/avatar.ts`, testado): cada um a própria; dono e recepção a de qualquer funcionário da mesma oficina; ninguém mexe em outra oficina. Rotas `POST/DELETE /users/:id/avatar` (`AvatarService`, no `InternalModule` porque precisa da cota do `MediaService`).
+- **Onde aparece `avatar_url`** (URL assinada de 1h, `null` = sem foto → a tela mostra as iniciais num círculo colorido): `GET /users/me`, `/users/members`, `/users/team`, `GET /service_orders/:id/internal` (responsável e ajudantes — a API continua cortando o que o mecânico comum não vê) e `GET /crews?order_ids=1,2,3` (painel do escritório: só nome e foto de cada OS, sem porcentagem nem tarefa; mecânico recebe 403; OS de outra oficina é ignorada; até 200 ids).
+- **Front:** `components/kit/Avatar.tsx` (`Avatar` com fallback de iniciais, `AvatarStack` sobreposto com "+N"), `components/team/AvatarPicker.tsx` (toca no rosto → câmera/arquivo, reduz pra 512px no aparelho). Telas: Configurações ("Sua foto"), Equipe (rosto de cada funcionário, o dono troca), cards do painel (só escritório), topo da OS (toca e abre Peças e equipe), `OsOfficePage` e `TeamSection`.
+- Testes: `users/avatar.spec.ts`, `internal/crew-ids.spec.ts`, `test/team-avatar.e2e-spec.ts`, `ui-tests/unit/avatar.test.ts`.
+
+### TV do pátio (painel geral na TV) (feito, 2026-12-14, branch `feat/painel-patio`, em cima da `feat/foto-funcionario`)
+
+Pedido do Leonardo: uma TV no pátio com cada carro em serviço, a foto do carro, a foto de quem está mexendo e o status em cores, pra equipe e o dono acompanharem.
+
+- **Telas:** `/patio` (`YardBoardPage`, tela cheia, sem menu e sem login — é o que abre na TV) e `/tv-patio` (`YardScreensPage`, menu "TV do pátio", só escritório: liga TV pelo código, lista e desliga).
+- **Como a TV liga (sem ninguém logado nela):** a TV abre `/patio` → `POST /yard-board/pairing` (público, 5/min) devolve um token secreto (fica só no `localStorage` da TV, nunca na URL) e um código de 6 caracteres (sem I/L/O/0/1), válido 10 min → o escritório digita o código em `/tv-patio` (`POST /yard-board/screens`, JWT, só dono/recepção, 10/min) → a TV passa a ser daquela oficina. No banco (`yard_board_screens`, migration `YardBoardScreens`) só ficam **hashes** do token e do código. "Desligar" (`DELETE /yard-board/screens/:id`) corta na hora (401) e a TV volta a mostrar um código. TV que pediu código e ninguém ligou é apagada quando o código vence.
+- **O que a TV recebe** (`GET /yard-board/feed`, header `X-Board-Token`, 30/min — **o header está no `allowedHeaders` do CORS em `main.ts`**): OS abertas + finalizadas HOJE (Brasília), até 40, com placa/marca/modelo/cor/ano, foto "Frente do veículo" (assinada 30 min), equipe (responsável + ajudantes, nome e `avatar_url` da `feat/foto-funcionario`, iniciais quando não tem foto) e a etapa. **Nunca** nome/telefone/CPF do cliente, queixa, valores, peças, comissão, tarefa, anotações nem link público — `yard-board.logic.spec.ts` trava o código do service e `test/yard-board.e2e-spec.ts` varre a resposta com sentinelas.
+- **Etapa em cores** (`stageOf`, `yard-board.logic.ts`): sai das seções que a OS já tem, ninguém marca nada a mais. Só relato/check-in = Aguardando (cinza); diagnóstico/OBD = Em diagnóstico (azul); reparo/preventiva = Em reparo (âmbar); final = Teste final (roxo); OS finalizada = Pronto (verde-limão). Vale a etapa mais adiantada. Ordem na TV: pronto primeiro, depois do mais adiantado pro que nem começou; mesma etapa, quem chegou antes primeiro.
+- **TV:** atualiza a cada 20 s sozinha (esperando código, 5 s); sem internet mantém o último quadro com aviso "Sem conexão"; mais carros que cabem → troca de página a cada 12 s (`gridFor`: Full HD = 4x2); pede pra tela não apagar (Wake Lock, onde o navegador deixa); esconde o mouse; duplo clique = tela cheia.
+- Testes: `yard-board/yard-board.logic.spec.ts`, `test/yard-board.e2e-spec.ts`, `ui-tests/unit/yardBoard.test.ts`.
+
 ### Agentes por área (time de subagentes do projeto)
 
 Definições em `.claude/agents/` (carregam ao abrir a sessão; `/agents` lista). Cada um é dono de uma área e conhece as regras deste arquivo. Eles trabalham **sob demanda** (não ficam vigiando sozinhos); rotinas recorrentes precisam de uma tarefa agendada.

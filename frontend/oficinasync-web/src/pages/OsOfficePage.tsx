@@ -9,6 +9,8 @@ import { PartsSection } from "@/components/internal/PartsSection";
 import { ServicesSection } from "@/components/internal/ServicesSection";
 import { NotesSection } from "@/components/internal/NotesSection";
 import { TeamSection } from "@/components/internal/TeamSection";
+import { AvatarStack } from "@/components/kit";
+import { crewFaces } from "@/lib/internalApi";
 
 export function OsOfficePage() {
   useDarkTheme();
@@ -56,7 +58,10 @@ export function OsOfficePage() {
             <ArrowLeft className="h-4 w-4" />
             Voltar para a OS
           </button>
-          <h1 className="text-2xl font-bold tracking-tight">Peças e equipe — OS #{orderId}</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold tracking-tight">Peças e equipe — OS #{orderId}</h1>
+            <AvatarStack faces={crewFaces(data)} size="md" />
+          </div>
           <p className="text-sm text-muted-foreground">
             Área interna: só a equipe vê. Responsável pela OS: <strong>{data.responsible.name}</strong>
             {data.viewer.is_responsible ? " (você)" : ""}.

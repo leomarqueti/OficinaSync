@@ -1,5 +1,6 @@
 export { ActionTile } from "./ActionTile";
 export { AlertBanner } from "./AlertBanner";
+export { Avatar, AvatarStack, type Face } from "./Avatar";
 export { BigButton } from "./BigButton";
 export { fieldClass, fieldClassCompact, textAreaClass } from "./fieldStyles";
 export { PageHeader } from "./PageHeader";
