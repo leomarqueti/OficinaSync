@@ -20,7 +20,8 @@ async function bootstrap() {
   app.enableCors({
     origin: corsOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    // X-Board-Token: a TV do pátio se identifica por ele (sem login), ver modules/yard-board
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Board-Token'],
     credentials: true,
   });
 
