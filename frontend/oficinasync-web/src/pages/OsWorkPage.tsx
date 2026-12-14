@@ -44,6 +44,7 @@ import { whatsappShareUrl } from "@/lib/whatsapp";
 import { EditTestSheet } from "@/components/os/EditTestSheet";
 import { celebrate } from "@/components/motion/celebration";
 import { CreateSectionSheet } from "@/components/os/CreateSectionSheet";
+import { RecommendationsCard } from "@/components/recommendations/RecommendationsCard";
 import {
   sectionLabels,
   visibleStepTypes,
@@ -461,6 +462,16 @@ export function OsWorkPage() {
             onReport={downloadReport}
           />
         )}
+
+        {/* ---------- recomendações extras (relatório de cuidado) ---------- */}
+        <RecommendationsCard
+          orderId={data.service_order_id}
+          publicUrl={data.public_url}
+          clientPhone={data.client?.phone}
+          clientName={data.client?.name}
+          carName={carTitle(data.car)}
+          onOpenPhoto={(url, label) => setLightboxMedia({ url, mime_type: "image/jpeg", label })}
+        />
 
         {/* ---------- etapas feitas e extras ---------- */}
         {listed.length > 0 && (

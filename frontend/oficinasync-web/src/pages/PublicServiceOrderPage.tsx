@@ -15,6 +15,7 @@ import { Reveal } from "@/components/motion/Reveal";
 import { Stagger, StaggerItem } from "@/components/motion/Stagger";
 import { CountUp } from "@/components/motion/CountUp";
 import { Lightbox, type LightboxMedia } from "@/components/media/Lightbox";
+import { CareReportSection } from "@/components/recommendations/CareReportSection";
 import { StoryTestBlock, type StoryTest } from "@/components/story/StoryTestBlock";
 import { greeting, kmLabel } from "@/lib/display";
 
@@ -610,6 +611,14 @@ export function PublicServiceOrderPage() {
               )}
             </div>
           </section>
+        )}
+
+        {/* ============ CUIDADO COM O CARRO (recomendações liberadas pela oficina) ============ */}
+        {token && (
+          <CareReportSection
+            token={token}
+            onOpenPhoto={(url) => setLightboxMedia({ url, mime_type: "image/jpeg", label: "Foto do mecânico" })}
+          />
         )}
 
         {/* ============ FILME DO SERVIÇO ============ */}

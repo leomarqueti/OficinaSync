@@ -49,7 +49,19 @@ export class MediaService {
         [tenantId],
       );
 
-    return Number(row?.total ?? 0) + Number(partRows[0]?.total ?? 0);
+    // fotos das recomendações extras (o que o mecânico conferiu e a oficina oferece ao cliente)
+    const recRows: Array<{ total: string | number }> =
+      await this.mediaRepository.manager.query(
+        `SELECT COALESCE(SUM(CAST(photo_size AS BIGINT)), 0) AS total
+           FROM service_order_recommendations WHERE tenant_id = @0`,
+        [tenantId],
+      );
+
+    return (
+      Number(row?.total ?? 0) +
+      Number(partRows[0]?.total ?? 0) +
+      Number(recRows[0]?.total ?? 0)
+    );
   }
 
   async create(
