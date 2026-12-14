@@ -17,6 +17,7 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m
 const CommissionsPage = lazy(() => import('./pages/CommissionsPage').then((m) => ({ default: m.CommissionsPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const TeamPage = lazy(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })))
+const PreOpenPage = lazy(() => import('./pages/PreOpenPage').then((m) => ({ default: m.PreOpenPage })))
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })))
 const ClientsPage = lazy(() => import('./pages/ClientsPage').then((m) => ({ default: m.ClientsPage })))
 const CarsPage = lazy(() => import('./pages/CarsPage').then((m) => ({ default: m.CarsPage })))
@@ -121,6 +122,14 @@ function App() {
             }
           />
           <Route path="/os-client-create" element={<GuidedOpenPage />} />
+          <Route
+            path="/anotar-carro"
+            element={
+              <AppShell>
+                <PreOpenPage />
+              </AppShell>
+            }
+          />
           <Route path="/servico/:token" element={<PublicServiceOrderPage />} />
 
           <Route

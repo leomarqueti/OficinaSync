@@ -97,4 +97,13 @@ export class CompleteDataDto {
   @ValidateNested()
   @Type(() => CompleteCarDto)
   car?: CompleteCarDto;
+
+  /**
+   * O que o cliente pediu no escritório, quando o mecânico já tinha aberto a OS: entra no fim do
+   * relato (nunca apaga o que o mecânico escreveu).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  client_request?: string;
 }

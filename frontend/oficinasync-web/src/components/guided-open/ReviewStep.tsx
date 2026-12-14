@@ -43,7 +43,11 @@ export function ReviewStep({ state, files, onEdit }: { state: GuidedState; files
       <Row icon={<Camera />} onClick={() => onEdit("photos")}>
         {photos} foto(s)
       </Row>
-      {state.clientPresent === false && !state.client.client_id ? (
+      {state.preOrder?.client ? (
+        <Row icon={<UserRound />} onClick={() => undefined}>
+          {state.preOrder.client.name} · anotado pelo escritório
+        </Row>
+      ) : state.clientPresent === false && !state.client.client_id ? (
         <Row icon={<UserRound />} onClick={() => onEdit("client")} alert>
           Cliente: O escritório completa
         </Row>

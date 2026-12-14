@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Car, Clock3, ClipboardList, Plus, Search, User } from "lucide-react";
+import { Car, Clock3, ClipboardList, NotebookPen, Plus, Search, User } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
 import { carDetails, carTitle, clientLabel, kmLabel } from "@/lib/display";
 import { GuidedTour } from "@/components/guide/GuidedTour";
 import { useShellMode } from "@/components/shell/ModeContext";
 import { SimpleHome } from "@/components/simple/SimpleHome";
-import { useMe } from "@/lib/me";
+import { isOfficeRole, useMe } from "@/lib/me";
 import { markTourDone, shouldShowTour, tourSteps } from "@/lib/tours";
 
 type OpenServiceOrder = {
   service_order_id: number;
   status: string;
+  /** Pré-OS: o escritório anotou, falta o mecânico abrir (KM e fotos). */
+  pre_open?: boolean;
   client_complaint: string;
   created_at: string;
   public_token?: string;
@@ -224,7 +226,7 @@ export function DashboardPage() {
   if (mode === "simple") {
     return (
       <>
-        <SimpleHome orders={orders} loading={loading} userName={me?.name} />
+        <SimpleHome orders={orders} loading={loading} userName={me?.name} canNote={isOfficeRole(meForTour?.role)} />
         {tour}
       </>
     );
@@ -251,15 +253,25 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Button
                 data-tour="new-os"
-                className="h-12 w-full rounded-full bg-brand text-brand-foreground hover:bg-brand/90"
+                className="h-12 w-full flex-1 rounded-full bg-brand text-brand-foreground hover:bg-brand/90"
                 onClick={() => navigate("/os-client-create")}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Nova Ordem de Serviço
               </Button>
+              {isOfficeRole(meForTour?.role) && (
+                <Button
+                  variant="outline"
+                  className="h-12 w-full flex-1 rounded-full"
+                  onClick={() => navigate("/anotar-carro")}
+                >
+                  <NotebookPen className="mr-2 h-4 w-4" />
+                  Anotar carro (o mecânico completa)
+                </Button>
+              )}
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -442,7 +454,12 @@ export function DashboardPage() {
                           >
                             {formatStatus(order.status)}
                           </span>
-                          {order.is_complete === false && (
+                          {order.pre_open && (
+                            <span className="inline-flex w-fit items-center rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand">
+                              Esperando o mecânico abrir
+                            </span>
+                          )}
+                          {order.is_complete === false && !order.pre_open && (
                             <span className="inline-flex w-fit items-center rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
                               Dados pendentes
                             </span>
