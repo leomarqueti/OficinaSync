@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { avatarTone, initials, splitFaces } from "@/lib/avatar";
 
@@ -26,9 +26,9 @@ export function Avatar({
   ring?: boolean;
   className?: string;
 }) {
-  const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [face.avatar_url]);
-  const showPhoto = face.avatar_url && !broken;
+  // Guarda o endereço que falhou: se a foto mudar, tenta de novo sem precisar de efeito.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const showPhoto = face.avatar_url && face.avatar_url !== brokenUrl;
 
   return (
     <span
@@ -48,7 +48,7 @@ export function Avatar({
           alt={face.name}
           className="h-full w-full object-cover"
           loading="lazy"
-          onError={() => setBroken(true)}
+          onError={() => setBrokenUrl(face.avatar_url)}
         />
       ) : (
         <span aria-label={face.name}>{initials(face.name)}</span>
