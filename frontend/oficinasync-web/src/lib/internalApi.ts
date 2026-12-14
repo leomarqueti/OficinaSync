@@ -22,14 +22,37 @@ export type PartView = {
 };
 
 export type ServiceView = { service_id: number; description: string; price: number | null };
-export type ParticipantView = { user_id: number; name: string; share_percent: number; task: string };
-export type TeamMember = { user_id: number; name: string; role: "owner" | "mechanic" | "receptionist" };
+export type ParticipantView = {
+  user_id: number;
+  name: string;
+  avatar_url: string | null;
+  share_percent: number;
+  task: string;
+};
+export type TeamMember = {
+  user_id: number;
+  name: string;
+  role: "owner" | "mechanic" | "receptionist";
+  avatar_url: string | null;
+};
+
+/** Rosto (nome + foto) de quem trabalha numa OS. */
+export type CrewFace = { user_id: number; name: string; avatar_url: string | null };
+
+/** Painel do escritório: quem está em cada OS (`GET /crews`). Sem porcentagem. */
+export type Crew = { service_order_id: number; responsible: CrewFace; helpers: CrewFace[] };
+
+/** Responsável primeiro, depois os ajudantes. */
+export function crewFaces(c: { responsible: CrewFace; participants?: CrewFace[]; helpers?: CrewFace[] }): CrewFace[] {
+  const rest = (c.helpers ?? c.participants ?? []).filter((p) => p.user_id !== c.responsible.user_id);
+  return [c.responsible, ...rest];
+}
 
 export type InternalData = {
   service_order_id: number;
   status: string;
   viewer: { user_id: number; role: TeamMember["role"]; is_responsible: boolean };
-  responsible: { user_id: number; name: string };
+  responsible: CrewFace;
   notes: string | null;
   parts: PartView[];
   services: ServiceView[];

@@ -6,11 +6,13 @@ import { UsersService } from './users.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { JwtAuthGuard } from '../AuthModule/jwt-auth.guard';
+import { MinioModule } from '../minio/minio.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Users]),
     ConfigModule,
+    MinioModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

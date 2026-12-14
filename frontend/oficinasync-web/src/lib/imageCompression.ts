@@ -8,14 +8,19 @@ const SKIP_BELOW_BYTES = 500_000; // já pequena, não vale o custo de recomprim
  * arquivo original se não for imagem ou se a compressão falhar por qualquer
  * motivo (navegador sem suporte a canvas, etc.) — nunca bloqueia o upload.
  */
-export async function compressImage(file: File): Promise<File> {
-  if (!file.type.startsWith("image/") || file.size < SKIP_BELOW_BYTES) {
+export async function compressImage(
+  file: File,
+  opts: { maxDimension?: number; skipBelowBytes?: number } = {},
+): Promise<File> {
+  const maxDimension = opts.maxDimension ?? MAX_DIMENSION;
+  const skipBelow = opts.skipBelowBytes ?? SKIP_BELOW_BYTES;
+  if (!file.type.startsWith("image/") || file.size < skipBelow) {
     return file;
   }
 
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
     const width = Math.round(bitmap.width * scale);
     const height = Math.round(bitmap.height * scale);
 

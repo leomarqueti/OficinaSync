@@ -92,7 +92,10 @@ export class MinioService implements OnModuleInit {
     }
   }
 
-  async upload(file: Express.Multer.File, opts: { onlyImages?: boolean } = {}) {
+  async upload(
+    file: Express.Multer.File,
+    opts: { onlyImages?: boolean; folder?: 'orders' | 'avatars' } = {},
+  ) {
     if (!file) {
       throw new BadRequestException('Arquivo não enviado.');
     }
@@ -123,7 +126,7 @@ export class MinioService implements OnModuleInit {
       throw new PayloadTooLargeException(sizeError);
     }
 
-    const objectName = `orders/${randomUUID()}.${extension}`;
+    const objectName = `${opts.folder ?? 'orders'}/${randomUUID()}.${extension}`;
 
     await this.client.putObject(
       this.bucketName,

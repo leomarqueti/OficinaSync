@@ -558,6 +558,16 @@ Spec: `docs/superpowers/specs/2026-10-21-funcionario-sem-email-design.md`; plano
   - `ui-tests/e2e/funcionario-pin.spec.ts`;
   - o `test-app.ts` passou a ter `trust proxy` (o `X-Forwarded-For` separa o limite por IP nos testes).
 
+### Foto do funcionário (rosto redondo nas OS) (feito, 2026-12-14, branch `feat/foto-funcionario`)
+
+Pedido do Leonardo: o escritório ver de relance quem está trabalhando em cada carro.
+
+- **Banco** (migration `UserAvatar`): `users.avatar_object_name` e `users.avatar_size`, opcionais. A foto vai pro mesmo bucket do MinIO, pasta `avatars/` (`MinioService.upload(file, { onlyImages: true, folder: 'avatars' })`), e **entra na cota** da oficina (`MediaService.getTenantUsageBytes` soma `avatar_size`).
+- **Quem troca** (`canEditAvatar`, `users/avatar.ts`, testado): cada um a própria; dono e recepção a de qualquer funcionário da mesma oficina; ninguém mexe em outra oficina. Rotas `POST/DELETE /users/:id/avatar` (`AvatarService`, no `InternalModule` porque precisa da cota do `MediaService`).
+- **Onde aparece `avatar_url`** (URL assinada de 1h, `null` = sem foto → a tela mostra as iniciais num círculo colorido): `GET /users/me`, `/users/members`, `/users/team`, `GET /service_orders/:id/internal` (responsável e ajudantes — a API continua cortando o que o mecânico comum não vê) e `GET /crews?order_ids=1,2,3` (painel do escritório: só nome e foto de cada OS, sem porcentagem nem tarefa; mecânico recebe 403; OS de outra oficina é ignorada; até 200 ids).
+- **Front:** `components/kit/Avatar.tsx` (`Avatar` com fallback de iniciais, `AvatarStack` sobreposto com "+N"), `components/team/AvatarPicker.tsx` (toca no rosto → câmera/arquivo, reduz pra 512px no aparelho). Telas: Configurações ("Sua foto"), Equipe (rosto de cada funcionário, o dono troca), cards do painel (só escritório), topo da OS (toca e abre Peças e equipe), `OsOfficePage` e `TeamSection`.
+- Testes: `users/avatar.spec.ts`, `internal/crew-ids.spec.ts`, `test/team-avatar.e2e-spec.ts`, `ui-tests/unit/avatar.test.ts`.
+
 ### Agentes por área (time de subagentes do projeto)
 
 Definições em `.claude/agents/` (carregam ao abrir a sessão; `/agents` lista). Cada um é dono de uma área e conhece as regras deste arquivo. Eles trabalham **sob demanda** (não ficam vigiando sozinhos); rotinas recorrentes precisam de uma tarefa agendada.

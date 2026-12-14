@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UploadedFile,
   UseGuards,
@@ -28,6 +29,8 @@ import { InternalContextService } from './internal-context.service';
 import { OfficeSheetService } from './office-sheet.service';
 import { PartsService } from './parts.service';
 import { TeamService } from './team.service';
+import { AvatarService } from './avatar.service';
+import { parseOrderIds } from './crew-ids';
 
 @Controller()
 @UseGuards(JwtAuthGuard)
@@ -37,11 +40,38 @@ export class InternalController {
     private readonly team: TeamService,
     private readonly partsService: PartsService,
     private readonly officeSheet: OfficeSheetService,
+    private readonly avatars: AvatarService,
   ) {}
 
   @Get('users/team')
   listTeam(@Req() req: any) {
     return this.team.listTeam(req.user.sub);
+  }
+
+  /** Foto do funcionário: o próprio ou o escritório (dono/recepção) da mesma oficina. */
+  @Post('users/:id/avatar')
+  @UseInterceptors(
+    UploadConcurrencyInterceptor,
+    FileInterceptor('file', { limits: { fileSize: HARD_UPLOAD_LIMIT_BYTES } }),
+  )
+  uploadAvatar(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: any,
+  ) {
+    return this.avatars.upload(req.user.sub, id, file);
+  }
+
+  @Delete('users/:id/avatar')
+  @HttpCode(HttpStatus.OK)
+  removeAvatar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.avatars.remove(req.user.sub, id);
+  }
+
+  /** Painel do escritório: rosto do responsável e dos ajudantes de cada OS (`?order_ids=1,2,3`). */
+  @Get('crews')
+  crews(@Query('order_ids') orderIds: string | undefined, @Req() req: any) {
+    return this.avatars.crews(req.user.sub, parseOrderIds(orderIds));
   }
 
   @Get('service_orders/:id/internal')
@@ -56,7 +86,7 @@ export class InternalController {
         role: ctx.viewer.role,
         is_responsible: ctx.viewer.isResponsible,
       },
-      responsible: { user_id: ctx.responsible.user_id, name: ctx.responsible.name },
+      responsible: await this.avatars.face(ctx.responsible),
       notes: ctx.can.edit_notes ? ctx.order.internal_notes : null,
       parts: await this.partsService.listParts(ctx),
       services: await this.partsService.listServices(ctx),

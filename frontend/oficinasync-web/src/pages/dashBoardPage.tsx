@@ -8,7 +8,9 @@ import { carDetails, carTitle, clientLabel, kmLabel } from "@/lib/display";
 import { GuidedTour } from "@/components/guide/GuidedTour";
 import { useShellMode } from "@/components/shell/ModeContext";
 import { SimpleHome } from "@/components/simple/SimpleHome";
-import { useMe } from "@/lib/me";
+import { isOfficeRole, useMe } from "@/lib/me";
+import { AvatarStack } from "@/components/kit";
+import { crewFaces, type Crew, type CrewFace } from "@/lib/internalApi";
 import { markTourDone, shouldShowTour, tourSteps } from "@/lib/tours";
 
 type OpenServiceOrder = {
@@ -143,6 +145,9 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
+  // escritório: rosto de quem está em cada carro (só nome e foto)
+  const [crews, setCrews] = useState<Record<number, CrewFace[]>>({});
+  const isOffice = isOfficeRole(meForTour?.role);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -171,6 +176,26 @@ export function DashboardPage() {
 
     load();
   }, [statusFilter]);
+
+  useEffect(() => {
+    if (!isOffice || orders.length === 0) {
+      setCrews({});
+      return;
+    }
+    let alive = true;
+    const ids = orders.slice(0, 200).map((o) => o.service_order_id).join(",");
+    apiFetch<Crew[]>(`/crews?order_ids=${ids}`, { silent: true })
+      .then((list) => {
+        if (!alive) return;
+        const byOrder: Record<number, CrewFace[]> = {};
+        for (const c of list) byOrder[c.service_order_id] = crewFaces(c);
+        setCrews(byOrder);
+      })
+      .catch(() => alive && setCrews({}));
+    return () => {
+      alive = false;
+    };
+  }, [isOffice, orders]);
 
   const metricLabel =
     statusFilter === "done" ? "OS concluídas" : statusFilter === "all" ? "Total de OS" : "Ordens abertas";
@@ -442,6 +467,17 @@ export function DashboardPage() {
                           >
                             {formatStatus(order.status)}
                           </span>
+                          {crews[order.service_order_id] && (
+                            <div className="flex items-center gap-2" data-testid="crew">
+                              <AvatarStack faces={crews[order.service_order_id]} size="sm" />
+                              <span className="truncate text-xs text-muted-foreground">
+                                {crews[order.service_order_id][0].name}
+                                {crews[order.service_order_id].length > 1
+                                  ? ` +${crews[order.service_order_id].length - 1}`
+                                  : ""}
+                              </span>
+                            </div>
+                          )}
                           {order.is_complete === false && (
                             <span className="inline-flex w-fit items-center rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
                               Dados pendentes
