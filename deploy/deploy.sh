@@ -10,11 +10,13 @@
 #   3. git fetch + fast-forward da branch de produção (se não tem nada novo, termina);
 #   4. docker compose up -d --build (as migrations rodam sozinhas na subida do backend);
 #   5. espera o /health responder; se não responder, volta ao commit anterior e reconstrói.
+# Em toda execução também instala/atualiza o agendamento do backup diário (deploy/oficinasync-backup.cron
+# -> /etc/cron.d), sem nunca derrubar o deploy por isso.
 #
 # ATENÇÃO: o rollback desfaz o CÓDIGO, não as migrations já aplicadas ao banco. Se uma migration
 # destrutiva rodou, restaure o backup indicado no log (DEPLOY.md, seção 9.4).
 #
-# Variáveis (todas opcionais): REPO_DIR, BACKUP_DIR, DEPLOY_BRANCH, HEALTH_URL, HEALTH_RETRIES.
+# Variáveis (todas opcionais): REPO_DIR, BACKUP_DIR, DEPLOY_BRANCH, HEALTH_URL, HEALTH_RETRIES, CRON_FILE.
 
 set -euo pipefail
 
@@ -63,6 +65,8 @@ main() {
     || { log "ERRO: backup falhou — deploy abortado, nada foi alterado."; exit 1; }
   docker cp oficinasync-db:/var/opt/mssql/oficinasync_backup.bak "$backup_file" \
     || { log "ERRO: não consegui copiar o backup — deploy abortado, nada foi alterado."; exit 1; }
+
+  install_cron "$repo_dir/deploy/oficinasync-backup.cron" "${CRON_FILE:-/etc/cron.d/oficinasync-backup}"
 
   # ---- código novo --------------------------------------------------------
   git fetch --quiet origin "$branch"
@@ -114,6 +118,17 @@ main() {
   log "ROLLBACK feito (só o código). Migrations já aplicadas NÃO foram desfeitas."
   log "Backup de antes do deploy: $backup_file (restaurar: DEPLOY.md, seção 9.4)"
   exit 1
+}
+
+install_cron() { # $1 = arquivo do repositório, $2 = destino. Nunca derruba o deploy.
+  local src="$1" dst="$2"
+  [ -f "$src" ] || return 0
+  if cmp -s "$src" "$dst" 2>/dev/null; then return 0; fi
+  if cp "$src" "$dst" 2>/dev/null && chmod 644 "$dst" 2>/dev/null; then
+    log "Agendamento do backup diário instalado em $dst."
+  else
+    log "Aviso: não consegui instalar o agendamento do backup em $dst (o deploy segue)."
+  fi
 }
 
 wait_healthy() { # $1 = url, $2 = tentativas (5s entre elas)

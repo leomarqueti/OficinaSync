@@ -58,7 +58,7 @@ work_head() { git -C "$T/work" rev-parse HEAD; }
 ups() { grep -c "up -d --build" "$FAKE_LOG"; }
 
 run_deploy() {
-  REPO_DIR="$T/vps" BACKUP_DIR="$T/backups" HEALTH_URL="http://saude.local/health" \
+  CRON_FILE="$T/cron.d/oficinasync-backup" REPO_DIR="$T/vps" BACKUP_DIR="$T/backups" HEALTH_URL="http://saude.local/health" \
     DEPLOY_BRANCH=production HEALTH_RETRIES=3 bash "$DEPLOY_SH" 2>&1
 }
 
@@ -134,6 +134,27 @@ assert_eq "segundo disparo sem novidade não rebuilda" "$(ups)" "$BEFORE"
 # ---- 8. o comando do backup precisa falhar de verdade quando o SQL der erro ------------
 echo "8) sqlcmd roda com -b (sem isso um erro do BACKUP não derruba o script)"
 assert_contains "o comando do backup usa -b" "$(grep 'sqlcmd' "$FAKE_LOG" | head -1)" " -b "
+
+# ---- 9. instala o agendamento do backup diário ---------------------------------------
+echo "9) instala /etc/cron.d/oficinasync-backup a partir do repositório"
+mkdir -p "$T/cron.d"
+(cd "$T/work" && mkdir -p deploy && echo "30 6 * * * root backup" >deploy/oficinasync-backup.cron \
+  && git add deploy && "${G[@]}" commit -q -m cron && git push -q origin production)
+OUT="$(FAKE_HEALTH=ok run_deploy)"; CODE=$?
+assert_eq "deploy ok" "$CODE" "0"
+assert_eq "no deploy que traz o arquivo ainda não instala (script antigo na memória)" \
+  "$([ -e "$T/cron.d/oficinasync-backup" ] && echo instalou || echo nao)" "nao"
+OUT="$(FAKE_HEALTH=ok run_deploy)"; CODE=$?
+assert_eq "próximo disparo (mesmo sem novidade) instala" "$(cat "$T/cron.d/oficinasync-backup" 2>/dev/null)" "30 6 * * * root backup"
+assert_contains "avisa no log" "$OUT" "backup diário instalado"
+OUT="$(FAKE_HEALTH=ok run_deploy)"
+assert_eq "não reinstala o que já está igual" "$(grep -c 'backup diário instalado' <<<"$OUT")" "0"
+chmod 555 "$T/cron.d"; rm -f "$T/cron.d/oficinasync-backup" 2>/dev/null
+OUT="$(FAKE_HEALTH=ok run_deploy)"; CODE=$?
+chmod 755 "$T/cron.d"
+if [ "$(id -u)" != 0 ]; then  # como root o chmod não bloqueia, então só testa sem root
+  assert_eq "sem permissão no destino, o deploy não falha" "$CODE" "0"
+fi
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TUDO OK"; else echo "$FAILS falha(s)"; exit 1; fi
