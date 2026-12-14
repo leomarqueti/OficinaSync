@@ -1,11 +1,15 @@
 name: Testar e publicar
 
-# Publica em produção só quando alguém empurra pra branch `production`:
-#   git push origin main:production
-# Push na `main` NÃO publica nada. O botão "Run workflow" (workflow_dispatch) republica a `production`.
+# Publica em produção quando chega código novo na `main` (ex: alguém aperta "Merge" num PR,
+# inclusive pelo celular) ou na `production`:
+#   - push na `main`: roda os testes; se passarem, avança a `production` até esse commit
+#     (só fast-forward, nunca força) e roda o deploy.sh na VPS, que puxa a `production`.
+#   - push na `production` (jeito antigo, `git push origin main:production`): igual, sem avançar nada.
+#   - botão "Run workflow": republica o que estiver na branch escolhida (main ou production).
+# A VPS continua puxando só a `production`; nada muda do lado dela.
 on:
   push:
-    branches: [production]
+    branches: [main, production]
   workflow_dispatch:
 
 # Um deploy por vez; um segundo disparo espera o primeiro terminar (nunca cancela um deploy no meio).
@@ -113,9 +117,24 @@ jobs:
     needs: testar
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.ref == 'refs/heads/production'
+    if: github.ref == 'refs/heads/production' || github.ref == 'refs/heads/main'
+    # Só este job escreve no repositório (pra avançar a `production`).
+    permissions:
+      contents: write
 
     steps:
+      # Vindo da `main`: leva a `production` até o commit que acabou de passar nos testes.
+      # Push sem --force: se a `production` tiver commit que a `main` não tem, falha aqui e nada é publicado.
+      # Push feito com o GITHUB_TOKEN não dispara este workflow de novo (regra do GitHub).
+      - name: Avançar a branch production
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Empurrar a main pra production
+        if: github.ref == 'refs/heads/main'
+        run: git push origin "$GITHUB_SHA:refs/heads/production"
+
       - name: Preparar SSH
         env:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}

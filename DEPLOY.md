@@ -186,13 +186,14 @@ docker compose -f docker-compose.prod.yml restart backend
 ## 10. Deploy automático (GitHub Actions)
 
 Em vez de entrar na VPS e rodar `git pull` + `docker compose up` (seção 9), o GitHub faz isso sozinho
-**quando você empurra pra branch `production`**. Push na `main` não publica nada.
+**quando chega código novo na `main`** (desde 14/12/2026) ou na `production`.
 
-**Fluxo do dia a dia** (na sua máquina, com a `main` já testada e commitada):
+**Fluxo do dia a dia (dá pra fazer só pelo celular):** o Claude abre um PR → você confere e aperta
+**Merge** no app do GitHub → pronto. O merge é um push na `main`; o workflow testa, avança a branch
+`production` até esse commit (só fast-forward, nunca força) e publica. A VPS continua puxando a
+`production`, então nada mudou do lado dela.
 
-```bash
-git push origin main:production
-```
+O jeito antigo continua valendo: `git push origin main:production`.
 
 O GitHub então: (1) sobe SQL Server e MinIO de teste e roda os testes unitários, os e2e (incluindo o
 teste de isolamento entre oficinas) e os builds; (2) se tudo passar, conecta na VPS e roda
@@ -238,12 +239,15 @@ mas o arquivo precisa existir antes): `cd /opt/oficinasync && git fetch && git c
 
 Depois apague a chave privada da sua máquina (ela já está no GitHub).
 
-**e) Proteja a branch** (recomendado): *Settings → Branches → Add rule* em `production` exigindo que o
-check **"Testes e builds"** passe, e sem force-push.
+**e) Proteja a branch** (recomendado): *Settings → Branches → Add rule* em `main` exigindo que o
+check **"Testes e builds"** passe antes do merge, e sem force-push. Na `production` não exija check
+nem PR: é o próprio workflow que empurra pra ela depois dos testes, e uma regra assim bloquearia o
+deploy. Se a `production` ganhar um commit que a `main` não tem, o passo "Empurrar a main pra
+production" falha e nada é publicado (resolva trazendo esse commit pra `main`).
 
 ### 10.2. Rodar à mão / emergência
 
-- Republicar sem novo commit: *Actions → Testar e publicar → Run workflow* (branch `production`).
+- Republicar sem novo commit: *Actions → Testar e publicar → Run workflow* (branch `production`, ou `main` pra publicar o que está nela).
 - Na VPS, direto: `sudo /opt/oficinasync/deploy/deploy.sh` (mesmo comportamento, com o mesmo backup e rollback).
 - Testar o próprio `deploy.sh` sem servidor: `bash deploy/test-deploy.sh` (usa `docker` e `curl` falsos).
 
