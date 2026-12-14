@@ -56,7 +56,10 @@ export class ReportService {
     );
 
     const intakeSection = allSections.find((s) => s.type === 'intake') ?? null;
-    const sections = allSections.filter((s) => s.type !== 'intake');
+    // checklist de saída (exit_check) é interno da oficina: não entra no laudo do cliente
+    const sections = allSections.filter(
+      (s) => s.type !== 'intake' && s.type !== 'exit_check',
+    );
 
     // Fotos já usadas dentro de um bloco especializado (cilindro/injetor/achado/
     // antes-depois) não devem aparecer de novo na galeria genérica da etapa.

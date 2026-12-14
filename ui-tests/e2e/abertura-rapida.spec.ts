@@ -87,6 +87,18 @@ test('finalizar com dados pendentes abre a folha antes de subir qualquer foto', 
   await page.getByRole('button', { name: 'Resolvido', exact: true }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
+  // checklist de saída: 6 áreas, cada uma com a foto (se tiver) e os itens
+  for (let area = 0; area < 6; area++) {
+    await expect(page.getByText(`ÁREA ${area + 1} DE 6`)).toBeVisible();
+    if (await page.getByRole('button', { name: /^tirar foto d/i }).count()) {
+      await page.getByRole('button', { name: /^tirar foto d/i }).click();
+      await page.getByRole('dialog', { name: /câmera/i }).getByRole('button', { name: 'Disparar' }).click();
+      await expect(page.getByRole('dialog', { name: /câmera/i })).toHaveCount(0);
+    }
+    const items = page.getByRole('checkbox');
+    for (let i = 0; i < (await items.count()); i++) await items.nth(i).click();
+    await page.getByRole('button', { name: area === 5 ? 'Continuar' : 'Próxima área', exact: true }).click();
+  }
   for (let i = 0; i < 4; i++) {
     await page.getByRole('button', { name: /^tirar foto d/i }).click();
     await page.getByRole('dialog', { name: /câmera/i }).getByRole('button', { name: 'Disparar' }).click();

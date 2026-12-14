@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { createTestApp } from './helpers/test-app';
 import { createStaff, createTenantWithOwner, type Owner, type Staff } from './helpers/seed';
-import { createWorld, openOrderAs } from './helpers/fixtures';
+import { createWorld, openOrderAs, prepareExitChecklist } from './helpers/fixtures';
 import { Role } from '../src/modules/users/role.enum';
 import { Users } from '../src/modules/users/users.entity';
 
@@ -119,7 +119,8 @@ describe('equipe da OS (porcentagens) e comissões', () => {
     await request(server()).patch(`/service_orders/${w.orderId}/responsible`).set(as(a.token)).send({ user_id: mech1.user.user_id }).expect(200);
     await put(mech1.token, [{ user_id: mech2.user.user_id, share_percent: 25, task: 'antes' }], w.orderId).expect(200);
 
-    await request(server()).patch(`/service_orders/${w.orderId}/finish`).set(as(a.token)).send({ conclusion: 'ok', final_verdict: 'resolved' }).expect(200);
+    const ready = await prepareExitChecklist(app, a.token, w.orderId);
+    await request(server()).patch(`/service_orders/${w.orderId}/finish`).set(as(a.token)).send({ conclusion: 'ok', final_verdict: 'resolved', exit_checklist: ready.exit_checklist }).expect(200);
 
     await put(mech1.token, [{ user_id: mech2.user.user_id, share_percent: 40, task: 'depois' }], w.orderId).expect(403);
     await put(a.token, [{ user_id: mech2.user.user_id, share_percent: 40, task: 'ajuste do escritório' }], w.orderId).expect(200);

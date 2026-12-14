@@ -31,7 +31,7 @@ export function mainSteps(sections: SectionItem[]): StepView[] {
 }
 
 /**
- * Etapas listadas embaixo do cartão "Agora": todas as que existem (fora o relato), na ordem do
+ * Etapas listadas embaixo do cartão "Agora": todas as que existem (fora o relato e o checklist de saída), na ordem do
  * ciclo, menos a da vez — inclusive rascunho fora de ordem, que nunca pode sumir da tela.
  */
 export function listedSections(sections: SectionItem[]): SectionItem[] {
@@ -41,7 +41,8 @@ export function listedSections(sections: SectionItem[]): SectionItem[] {
     return i === -1 ? 99 : i;
   };
   return sections
-    .filter((s) => s.type !== "intake" && s.type !== now)
+    // relato e checklist de saída têm cartão próprio (o checklist é interno, nunca vai pro cliente)
+    .filter((s) => s.type !== "intake" && s.type !== "exit_check" && s.type !== now)
     .sort((a, b) => order(a.type) - order(b.type));
 }
 

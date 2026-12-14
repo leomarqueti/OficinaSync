@@ -2,7 +2,7 @@ import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createTestApp } from './helpers/test-app';
 import { createStaff, createTenantWithOwner, type Owner, type Staff } from './helpers/seed';
-import { createWorld, openOrderAs, pngOfSize } from './helpers/fixtures';
+import { createWorld, openOrderAs, pngOfSize, prepareExitChecklist } from './helpers/fixtures';
 import { MediaService } from '../src/modules/medias/media.service';
 import { Role } from '../src/modules/users/role.enum';
 
@@ -105,7 +105,8 @@ describe('peças e serviços da OS', () => {
     const add = (t: string) => request(server()).post(`/service_orders/${w.orderId}/parts`).set(as(t)).send({ description: 'Pós-fim', taken_quantity: 1 });
 
     await add(mech1.token).expect(201); // ainda aberta
-    await request(server()).patch(`/service_orders/${w.orderId}/finish`).set(as(a.token)).send({ conclusion: 'ok', final_verdict: 'resolved' }).expect(200);
+    const ready = await prepareExitChecklist(app, a.token, w.orderId);
+    await request(server()).patch(`/service_orders/${w.orderId}/finish`).set(as(a.token)).send({ conclusion: 'ok', final_verdict: 'resolved', exit_checklist: ready.exit_checklist }).expect(200);
 
     await add(mech1.token).expect(403);
     await add(a.token).expect(201);
