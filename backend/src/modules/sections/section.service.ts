@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import {
+  BadRequestException,
   Injectable,
   UnauthorizedException,
   ForbiddenException,
@@ -13,6 +14,7 @@ import { UpdateSectionDto } from './dto/update-section-dto';
 import { UsersService } from '../users/users.service';
 import { ServiceOrdersService } from '../serviceOrder/serviceOrder.service';
 import { SectionStatus } from './statusSection.enum';
+import { SectionType } from './typeSection.enum';
 
 @Injectable()
 export class SectionsService {
@@ -81,6 +83,13 @@ export class SectionsService {
     if (sectionUpdate.serviceOrder.tenant.id !== user.tenant?.id) {
       throw new ForbiddenException(
         'Essa ordem de serviço não pertence ao tenant do usuário.',
+      );
+    }
+
+    // checklist de saída é segurança interna da oficina: nunca vai pra página do cliente
+    if (sectionUpdate.type === SectionType.EXIT_CHECK) {
+      throw new BadRequestException(
+        'O checklist de saída é interno da oficina e não é publicado para o cliente.',
       );
     }
 

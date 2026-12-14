@@ -92,6 +92,16 @@ describe('lista embaixo do cartão "Agora"', () => {
     const sections = [section('repair', 'draft'), section('diagnosis', 'published'), section('checkin', 'published')];
     expect(listedSections(sections).map((s) => s.type)).toEqual(['checkin', 'diagnosis']);
   });
+  it('o checklist de saída não vira etapa na lista (é interno, sem botão de mostrar ao cliente)', () => {
+    const sections = [
+      section('checkin', 'published'),
+      section('diagnosis', 'published'),
+      section('repair', 'published'),
+      section('final', 'published'),
+      section('exit_check', 'draft'),
+    ];
+    expect(listedSections(sections).map((s) => s.type)).toEqual(['checkin', 'diagnosis', 'repair', 'final']);
+  });
 });
 
 describe('resumo da etapa', () => {

@@ -6,6 +6,7 @@ import {
   createPartialOrder,
   createWorld,
   generateCpf,
+  prepareExitChecklist,
 } from './helpers/fixtures';
 
 describe('finalizar exige os dados completos', () => {
@@ -15,11 +16,11 @@ describe('finalizar exige os dados completos', () => {
 
   const server = () => app.getHttpServer();
   const authA = () => ({ Authorization: `Bearer ${a.token}` });
-  const finish = (orderId: number, token = a.token) =>
+  const finish = (orderId: number, token = a.token, extra: object = {}) =>
     request(server())
       .patch(`/service_orders/${orderId}/finish`)
       .set({ Authorization: `Bearer ${token}` })
-      .send({ conclusion: 'ok', final_verdict: 'resolved' });
+      .send({ conclusion: 'ok', final_verdict: 'resolved', ...extra });
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -72,7 +73,8 @@ describe('finalizar exige os dados completos', () => {
       })
       .expect(200);
 
-    await finish(o.orderId).expect(200);
+    const ready = await prepareExitChecklist(app, a.token, o.orderId);
+    await finish(o.orderId, a.token, { exit_checklist: ready.exit_checklist }).expect(200);
 
     const order = await request(server())
       .get(`/service_orders/${o.orderId}`)
@@ -83,7 +85,8 @@ describe('finalizar exige os dados completos', () => {
 
   it('OS completa do fluxo antigo continua finalizando normalmente', async () => {
     const w = await createWorld(app, a.token);
-    await finish(w.orderId).expect(200);
+    const ready = await prepareExitChecklist(app, a.token, w.orderId);
+    await finish(w.orderId, a.token, { exit_checklist: ready.exit_checklist }).expect(200);
   });
 
   it('finalizar a OS INCOMPLETA de outra oficina é 403 (tenant vence 409)', async () => {

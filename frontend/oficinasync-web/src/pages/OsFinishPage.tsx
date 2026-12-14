@@ -7,19 +7,25 @@ import { AlertBanner, textAreaClass } from "@/components/kit";
 import { StepFrame } from "@/components/guided-open/StepFrame";
 import { DictationButton } from "@/components/guided-open/DictationButton";
 import { PhotoSidesCapture } from "@/components/guided-open/PhotoSidesCapture";
+import { ExitAreaStep } from "@/components/guided-open/ExitAreaStep";
 import { CompleteDataSheet } from "@/components/os/CompleteDataSheet";
 import type { MissingData, OrderClient } from "@/components/os/types";
 import { apiFetch } from "@/lib/api";
 import { carTitle, clientLabel } from "@/lib/display";
 import { PHOTO_SIDES, type PhotoSide } from "@/lib/guidedOpen";
 import { clearPhotos, loadPhotos } from "@/lib/photoStore";
+import { areaPhotoKey, EXIT_AREAS, EXIT_CHECK_SECTION } from "@/lib/exitChecklist";
 import { nextHint } from "@/lib/wizardMissing";
 import { cn } from "@/lib/utils";
 import {
+  AREA_STEPS,
+  areaOfStep,
   clearFinishDraft,
+  exitChecklistSummary,
   emptyFinishState,
   FINISH_STEPS,
   finishMissing,
+  isAreaStep,
   loadFinishDraft,
   saveFinishDraft,
   submitFinish,
@@ -41,7 +47,7 @@ type FinishOrder = {
   sections: { section_id: number; type: string; status: string }[];
 };
 
-const TITLES: Record<FinishStep, { title: string; subtitle?: string }> = {
+const TITLES: Record<Exclude<FinishStep, `area:${string}`>, { title: string; subtitle?: string }> = {
   verdict: { title: "Como terminou?", subtitle: "Toque numa opção." },
   cause: { title: "Qual era a causa?", subtitle: "Opcional. Entra no laudo do cliente." },
   conclusion: { title: "Como o carro saiu?", subtitle: "Opcional. O cliente lê isso no fechamento." },
@@ -55,6 +61,12 @@ const VERDICT_STYLE: Record<FinishVerdict, { icon: typeof CheckCircle2; classNam
   not_resolved: { icon: CircleAlert, className: "border-danger/50 bg-danger/10 text-danger" },
 };
 
+function titleOf(step: FinishStep): { title: string; subtitle?: string } {
+  const area = areaOfStep(step);
+  if (area) return { title: area.title, subtitle: "Checklist de saída, obrigatório pra finalizar." };
+  return TITLES[step as Exclude<FinishStep, `area:${string}`>];
+}
+
 function safeStorage(): Storage | undefined {
   try {
     return window.localStorage;
@@ -63,7 +75,11 @@ function safeStorage(): Storage | undefined {
   }
 }
 
-const emptyFiles = (): FinishFiles => ({ photos: { front: null, rear: null, left: null, right: null }, extraPhotos: [] });
+const emptyFiles = (): FinishFiles => ({
+  photos: { front: null, rear: null, left: null, right: null },
+  extraPhotos: [],
+  areaPhotos: {},
+});
 
 /**
  * Finalizar a OS no mesmo padrão da abertura guiada: uma pergunta por tela, texto guardado como
@@ -83,7 +99,10 @@ export function OsFinishPage() {
     return storage && orderId ? loadFinishDraft(storage, orderId) : null;
   });
   const [state, setState] = useState<FinishState>(() =>
-    draft ? { ...draft.state, photos: emptyFinishState().photos, extraPhotos: 0 } : emptyFinishState(),
+    // fotos só contam quando voltam do aparelho (photoStore); os itens marcados voltam do rascunho
+    draft
+      ? { ...draft.state, photos: emptyFinishState().photos, extraPhotos: 0, areaPhotos: {} }
+      : emptyFinishState(),
   );
   const [step, setStep] = useState<FinishStep>(() => draft?.step ?? "verdict");
   const [files, setFiles] = useState<FinishFiles>(emptyFiles);
@@ -125,13 +144,26 @@ export function OsFinishPage() {
           photos[side] = true;
         }
       }
+      const restoredAreas: Record<string, File> = {};
+      const areaPhotos = { ...stateRef.current.areaPhotos };
+      for (const area of EXIT_AREAS) {
+        const file = stored[areaPhotoKey(area.key)];
+        if (file) {
+          restoredAreas[area.key] = file;
+          areaPhotos[area.key] = true;
+        }
+      }
       const extras = Object.keys(stored)
         .filter((k) => k.startsWith("extra-"))
         .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
         .map((k) => stored[k]);
-      if (!Object.keys(restored).length && !extras.length) return;
-      setFiles((f) => ({ photos: { ...f.photos, ...restored }, extraPhotos: extras }));
-      patch({ photos, extraPhotos: extras.length });
+      if (!Object.keys(restored).length && !extras.length && !Object.keys(restoredAreas).length) return;
+      setFiles((f) => ({
+        photos: { ...f.photos, ...restored },
+        extraPhotos: extras,
+        areaPhotos: { ...f.areaPhotos, ...restoredAreas },
+      }));
+      patch({ photos, extraPhotos: extras.length, areaPhotos });
     });
   }, [photoScope]);
 
@@ -155,7 +187,8 @@ export function OsFinishPage() {
     setSubmitting(true);
     try {
       const finalSection = order.sections.find((s) => s.type === "final") ?? null;
-      await submitFinish(orderId, finalSection, stateRef.current, files, progress.current, {
+      const exitSection = order.sections.find((s) => s.type === EXIT_CHECK_SECTION) ?? null;
+      await submitFinish(orderId, finalSection, exitSection, stateRef.current, files, progress.current, {
         json: (method, path, body) =>
           apiFetch<Record<string, unknown>>(path, { method, ...(body !== undefined ? { json: body } : {}) }),
         upload: async (file, label, sectionId) => {
@@ -203,6 +236,10 @@ export function OsFinishPage() {
       return { label: "Finalizar OS", disabled: submitting || pendingAll.length > 0, hint: nextHint(pendingAll), loading: submitting, onNext: submit };
     }
     if (step === "photos") return { label: "Conferir", disabled: missing.length > 0, hint: nextHint(missing), onNext: goNext };
+    if (isAreaStep(step)) {
+      const last = step === AREA_STEPS[AREA_STEPS.length - 1];
+      return { label: last ? "Continuar" : "Próxima área", disabled: missing.length > 0, hint: nextHint(missing), onNext: goNext };
+    }
     return { label: "Continuar", disabled: false, onNext: goNext };
   })();
 
@@ -220,7 +257,7 @@ export function OsFinishPage() {
   );
 
   return (
-    <StepFrame index={index} total={FINISH_STEPS.length} title={TITLES[step].title} subtitle={TITLES[step].subtitle} onBack={goBack} next={next}>
+    <StepFrame index={index} total={FINISH_STEPS.length} title={titleOf(step).title} subtitle={titleOf(step).subtitle} onBack={goBack} next={next}>
       <p className="-mt-3 mb-4 text-sm text-white/60">
         OS #{order.service_order_id} · {carTitle(order.car)} · <span className="font-mono">{order.car.plate}</span> · {clientLabel(order.client?.name)}
       </p>
@@ -280,6 +317,30 @@ export function OsFinishPage() {
         />
       )}
 
+      {(() => {
+        const area = areaOfStep(step);
+        if (!area) return null;
+        return (
+          <ExitAreaStep
+            key={area.key}
+            area={area}
+            position={EXIT_AREAS.indexOf(area) + 1}
+            total={EXIT_AREAS.length}
+            photo={files.areaPhotos[area.key] ?? null}
+            checked={state.checked}
+            scope={photoScope}
+            onPhoto={(file) => {
+              setFiles((f) => ({ ...f, areaPhotos: { ...f.areaPhotos, [area.key]: file } }));
+              patch({ areaPhotos: { ...stateRef.current.areaPhotos, [area.key]: true } });
+            }}
+            onToggle={(key) => {
+              const cur = stateRef.current.checked;
+              patch({ checked: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] });
+            }}
+          />
+        );
+      })()}
+
       {step === "review" && (
         <div className="flex flex-col gap-3">
           {!order.is_complete && (
@@ -297,6 +358,14 @@ export function OsFinishPage() {
               ["verdict", "Como terminou", state.verdict ? VERDICT_LABELS[state.verdict] : "—"],
               ["cause", "Causa", state.rootCause.trim() || "Não informada"],
               ["conclusion", "Como o carro saiu", state.conclusion.trim() || "Não informado"],
+              [
+                AREA_STEPS[0],
+                "Checklist de saída (só a equipe)",
+                (() => {
+                  const c = exitChecklistSummary(state);
+                  return `${c.areasDone} de ${c.areasTotal} áreas · ${c.itemsDone} de ${c.itemsTotal} itens`;
+                })(),
+              ],
               [
                 "photos",
                 "Fotos de saída",

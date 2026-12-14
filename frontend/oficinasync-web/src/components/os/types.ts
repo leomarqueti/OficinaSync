@@ -85,6 +85,14 @@ export type ServiceOrderData = {
   is_complete: boolean;
   missing_data: MissingData;
   sections: SectionItem[];
+  /** Checklist de saída conferido ao finalizar (só a equipe vê). */
+  exit_checklist?: ExitChecklistRecord | null;
+};
+
+export type ExitChecklistRecord = {
+  checked: string[];
+  completed_at: string;
+  completed_by: { user_id: number; name: string };
 };
 
 /** Ordem e rótulos das etapas do ciclo da OS. */

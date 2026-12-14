@@ -31,6 +31,7 @@ import { API_URL, apiFetch } from "@/lib/api";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
 import { Lightbox, type LightboxMedia } from "@/components/media/Lightbox";
 import { ArrivalCard } from "@/components/os/ArrivalCard";
+import { ExitChecklistCard } from "@/components/os/ExitChecklistCard";
 import { MoreActionsSheet, type MoreAction } from "@/components/os/MoreActionsSheet";
 import { SpeakSheet } from "@/components/os/SpeakSheet";
 import { AllDoneCard, StepNowCard, StepProgress, StepRow } from "@/components/os/StepNow";
@@ -461,6 +462,8 @@ export function OsWorkPage() {
             onReport={downloadReport}
           />
         )}
+
+        <ExitChecklistCard sections={sections} record={data.exit_checklist} onOpenMedia={setLightboxMedia} />
 
         {/* ---------- etapas feitas e extras ---------- */}
         {listed.length > 0 && (

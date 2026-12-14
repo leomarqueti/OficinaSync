@@ -379,6 +379,16 @@ Pedido do Leonardo pro teste na Lima com todos os funcionários: o escritório m
 - **Gotchas:** `@IsOptional()` deixa `null` passar — nos PATCH de peça/serviço `null` em `code/used_quantity/unit_price/price` significa LIMPAR; `decimal` do SQL Server volta string (usar `decimalTransformer`); datas `'YYYY-MM-DD'` do `/commissions` são lidas como dia LOCAL; testes e2e criam funcionários com `createStaff` (token assinado direto, sem `/auth/login` que tem limite de 5/min); o `global-setup` dos testes de tela cria também um mecânico (`e2e/.auth/mechanic.json`) e pré-marca o passo a passo como visto; o ambiente de teste manual (`start-env.sh`) precisa estar parado antes do Playwright.
 - **Pré-requisitos pra usar na Lima:** deploy da versão atual (produção está na antiga), e-mail de convite funcionando (SPF/DKIM) e backup mínimo — ver `docs/equipe/lancamento-publico/`.
 
+### Checklist de saída obrigatório pra finalizar a OS (feito, 2026-12-14)
+
+Pedido do Leonardo: antes de finalizar, o mecânico confere o carro por área, uma tela por área, pra não deixar ferramenta, peça solta ou tampa fora do lugar. **É só da equipe**: não vai pro cliente nem pro laudo.
+
+- **Áreas e itens:** fonte no backend `serviceOrder/exit-checklist.ts` (`EXIT_AREAS`), espelho no front `src/lib/exitChecklist.ts` (mudou lá, muda aqui: chaves e textos das fotos). 6 áreas (interior da frente, interior de trás, motor, porta-malas, painel ligado, tudo fechado), 5 fotos de área e 11 itens.
+- **Trava no servidor:** `PATCH /service_orders/:id/finish` recebe `exit_checklist.checked` (chaves; desconhecida = 400) e devolve **409** com `missing_exit_checklist {photos, items}` sem as fotos de frente/traseira na etapa `final`, sem as 5 fotos de área na etapa `exit_check` (só `photo`, pelo label) ou sem todos os itens. Grava em `service_orders.exit_checklist` (simple-json: itens, quando, quem). Migração `1792900000000-ExitChecklist` (coluna + `check_values_section_type` com `exit_check`, escrita à mão: mudança dentro do `@Check` não é detectada).
+- **Interno:** tipo de etapa `exit_check`; `publish` recusa (400); rota pública filtra; laudo (`report.service.ts`) exclui; `osFlow.listedSections` não lista; `ExitChecklistCard` na tela da OS mostra as fotos e quem conferiu.
+- **Front:** `FINISH_STEPS` = veredito, causa, como saiu, `area:<chave>` × 6, fotos de fora, revisão. `ExitAreaStep` (câmera embutida + galeria; foto no `photoStore` como `area-<chave>`). `submitFinish` publica a etapa final (4 fotos de fora, como antes) e manda as fotos das áreas pra `exit_check` sem publicar, retomável.
+- **Testes:** `exit-checklist.spec.ts`, `test/exit-checklist.e2e-spec.ts`, fixture `prepareExitChecklist` (todo teste que finaliza OS precisa dela), `ui-tests/unit/finishFlow.test.ts`, `e2e/finalizar-guiado.spec.ts`.
+
 ### Endurecimento pré-lançamento (feito, 2026-10-17) + estado do deploy
 
 Vindo da auditoria do time (`docs/equipe/lancamento-publico/01-seguranca-dados-lgpd.md`, `03-devops-operacao.md`):

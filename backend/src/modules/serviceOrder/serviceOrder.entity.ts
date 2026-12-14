@@ -17,6 +17,7 @@ import { Status } from './status.enum';
 import { FinalVerdict } from './finalVerdict.enum';
 import { PromoVideoStatus } from './promoVideoStatus.enum';
 import { Sections } from '../sections/section.entity';
+import type { ExitChecklistRecord } from './exit-checklist';
 
 @Entity('service_orders')
 @Check(
@@ -127,6 +128,13 @@ export class ServiceOrders {
   @ManyToOne(() => Users, { nullable: true })
   @JoinColumn({ name: 'responsible_user_id' })
   responsible: Users | null;
+
+  /**
+   * Checklist de saída conferido no finalizar (itens marcados, quando e por quem).
+   * null = OS finalizada antes do checklist existir (2026-12). Ver exit-checklist.ts.
+   */
+  @Column({ type: 'simple-json', nullable: true })
+  exit_checklist: ExitChecklistRecord | null;
 
   /** Anotações do escritório — NUNCA vão pra página pública nem pro laudo. */
   @Column({ type: 'nvarchar', length: 'max', nullable: true })

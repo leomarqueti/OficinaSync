@@ -6,4 +6,6 @@ export enum SectionType {
   REPAIR = 'repair',
   PREVENTIVE = 'preventive',
   FINAL = 'final',
+  /** Checklist de saída (fotos das áreas internas). SÓ a equipe vê: nunca publica, nunca vai pro cliente nem pro laudo. */
+  EXIT_CHECK = 'exit_check',
 }

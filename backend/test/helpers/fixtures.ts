@@ -1,4 +1,9 @@
 import { randomUUID } from 'crypto';
+import {
+  EXIT_CHECKLIST_KEYS,
+  REQUIRED_AREA_PHOTOS,
+  REQUIRED_FINAL_PHOTOS,
+} from '../../src/modules/serviceOrder/exit-checklist';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
@@ -201,5 +206,52 @@ export async function openOrderAs(app: INestApplication, token: string) {
     carId: car.body.car_id as number,
     publicToken: order.body.public_token as string,
     plate,
+  };
+}
+
+/**
+ * Deixa a OS pronta pro checklist de saída: etapa final com frente e traseira (vão pro cliente)
+ * e etapa interna `exit_check` com a foto de cada área. Devolve o corpo do finalizar com todos
+ * os itens marcados. `skip` deixa de subir as fotos com esses nomes.
+ */
+export async function prepareExitChecklist(
+  app: INestApplication,
+  token: string,
+  orderId: number,
+  skip: readonly string[] = [],
+) {
+  const server = app.getHttpServer();
+  const auth = { Authorization: `Bearer ${token}` };
+
+  const upload = async (sectionId: number, label: string) => {
+    if (skip.includes(label)) return;
+    await request(server)
+      .post('/medias')
+      .set(auth)
+      .field('section_id', String(sectionId))
+      .field('type', 'photo')
+      .field('label', label)
+      .attach('file', PNG_1PX, { filename: 'saida.png', contentType: 'image/png' })
+      .expect(201);
+  };
+
+  const finalSection = await request(server)
+    .post('/sections')
+    .set(auth)
+    .send({ service_order_id: orderId, type: 'final', notes: 'Entrega' })
+    .expect(201);
+  for (const label of REQUIRED_FINAL_PHOTOS) await upload(finalSection.body.section_id, label);
+
+  const exitSection = await request(server)
+    .post('/sections')
+    .set(auth)
+    .send({ service_order_id: orderId, type: 'exit_check' })
+    .expect(201);
+  for (const label of REQUIRED_AREA_PHOTOS) await upload(exitSection.body.section_id, label);
+
+  return {
+    finalSectionId: finalSection.body.section_id as number,
+    exitSectionId: exitSection.body.section_id as number,
+    exit_checklist: { checked: [...EXIT_CHECKLIST_KEYS] },
   };
 }

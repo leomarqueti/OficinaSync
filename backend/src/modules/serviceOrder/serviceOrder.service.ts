@@ -27,6 +27,12 @@ import { Status } from './status.enum';
 import { orderClient } from './order-client';
 import { computeMissingData, isComplete } from './missing-data';
 import { SectionType } from '../sections/typeSection.enum';
+import {
+  EXIT_CHECKLIST_KEYS,
+  isExitChecklistDone,
+  missingExitChecklist,
+  type ExitChecklistKey,
+} from './exit-checklist';
 
 // Mesmo label usado em OsCreateWizardPage.tsx pra foto fixa de entrada "front".
 const FRONT_PHOTO_LABEL = 'Frente do veículo';
@@ -145,6 +151,7 @@ export class ServiceOrdersService {
       root_cause: serviceOrder.root_cause,
       conclusion: serviceOrder.conclusion,
       final_verdict: serviceOrder.final_verdict,
+      exit_checklist: serviceOrder.exit_checklist ?? null,
       promo_video_status: serviceOrder.promo_video_status,
       public_token: serviceOrder.public_token,
       public_url: `${frontendUrl}/servico/${serviceOrder.public_token}`,
@@ -251,7 +258,12 @@ export class ServiceOrdersService {
 
     const publishedSections = await Promise.all(
       (serviceOrder.sections ?? [])
-        .filter((section) => section.status === 'published')
+        // exit_check nunca é publicada; o filtro de tipo é a segunda trava (checklist é interno)
+        .filter(
+          (section) =>
+            section.status === 'published' &&
+            section.type !== SectionType.EXIT_CHECK,
+        )
         .map(async (section) => ({
           type: section.type,
           notes: section.notes,
@@ -559,8 +571,28 @@ export class ServiceOrdersService {
       });
     }
 
+    // Checklist de saída: fotos (frente, traseira, interior, motor) na etapa final + todos os
+    // itens marcados. A regra vale aqui no servidor, não só na tela.
+    const checked = finishServiceOrderDto.exit_checklist?.checked ?? [];
+    const exitMissing = missingExitChecklist(order.sections, checked);
+
+    if (!isExitChecklistDone(exitMissing)) {
+      throw new ConflictException({
+        message:
+          'Falta o checklist de saída para finalizar a OS (fotos e conferência do carro).',
+        missing_exit_checklist: exitMissing,
+      });
+    }
+
     order.status = Status.DONE;
     order.finished_at = new Date();
+    order.exit_checklist = {
+      checked: EXIT_CHECKLIST_KEYS.filter((k) =>
+        checked.includes(k),
+      ) as ExitChecklistKey[],
+      completed_at: order.finished_at.toISOString(),
+      completed_by: { user_id: user.user_id, name: user.name ?? null },
+    };
 
     if (finishServiceOrderDto.root_cause !== undefined) {
       order.root_cause = finishServiceOrderDto.root_cause;
