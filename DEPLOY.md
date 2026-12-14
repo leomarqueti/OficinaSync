@@ -186,13 +186,14 @@ docker compose -f docker-compose.prod.yml restart backend
 ## 10. Deploy automático (GitHub Actions)
 
 Em vez de entrar na VPS e rodar `git pull` + `docker compose up` (seção 9), o GitHub faz isso sozinho
-**quando você empurra pra branch `production`**. Push na `main` não publica nada.
+**quando chega código novo na `main`** (desde 14/12/2026) ou na `production`.
 
-**Fluxo do dia a dia** (na sua máquina, com a `main` já testada e commitada):
+**Fluxo do dia a dia (dá pra fazer só pelo celular):** o Claude abre um PR → você confere e aperta
+**Merge** no app do GitHub → pronto. O merge é um push na `main`; o workflow testa, avança a branch
+`production` até esse commit (só fast-forward, nunca força) e publica. A VPS continua puxando a
+`production`, então nada mudou do lado dela.
 
-```bash
-git push origin main:production
-```
+O jeito antigo continua valendo: `git push origin main:production`.
 
 O GitHub então: (1) sobe SQL Server e MinIO de teste e roda os testes unitários, os e2e (incluindo o
 teste de isolamento entre oficinas) e os builds; (2) se tudo passar, conecta na VPS e roda
@@ -238,16 +239,23 @@ mas o arquivo precisa existir antes): `cd /opt/oficinasync && git fetch && git c
 
 Depois apague a chave privada da sua máquina (ela já está no GitHub).
 
-**e) Proteja a branch** (recomendado): *Settings → Branches → Add rule* em `production` exigindo que o
-check **"Testes e builds"** passe, e sem force-push.
+**e) Proteja a branch** (recomendado): *Settings → Branches → Add rule* em `main` exigindo que o
+check **"Testes e builds"** passe antes do merge, e sem force-push. Na `production` não exija check
+nem PR: é o próprio workflow que empurra pra ela depois dos testes, e uma regra assim bloquearia o
+deploy. Se a `production` ganhar um commit que a `main` não tem, o passo "Empurrar a main pra
+production" falha e nada é publicado (resolva trazendo esse commit pra `main`).
 
 ### 10.2. Rodar à mão / emergência
 
-- Republicar sem novo commit: *Actions → Testar e publicar → Run workflow* (branch `production`).
+- Republicar sem novo commit: *Actions → Testar e publicar → Run workflow* (branch `production`, ou `main` pra publicar o que está nela).
 - Na VPS, direto: `sudo /opt/oficinasync/deploy/deploy.sh` (mesmo comportamento, com o mesmo backup e rollback).
 - Testar o próprio `deploy.sh` sem servidor: `bash deploy/test-deploy.sh` (usa `docker` e `curl` falsos).
 
 ### 10.3. Primeiro deploy da versão com segurança + dados internos (checklist)
+
+> **Feito.** O workflow publicou sozinho na VPS em 22/10/2026 (commit `43e6388`, passo "Rodar deploy.sh na VPS"
+> com sucesso, o que inclui o `/health` respondendo). Os itens 1, 3 e 4 estão confirmados por isso. O item 2
+> (variáveis novas) e o item 7 não dá pra conferir de fora da VPS — vale olhar na próxima vez que entrar lá.
 
 O código dessa versão já está na branch `production` (empurrada de `main`). O GitHub roda os testes; para o
 passo de **publicar** funcionar, falta só o que depende de acesso à VPS e ao painel do GitHub:
@@ -271,10 +279,75 @@ passo de **publicar** funcionar, falta só o que depende de acesso à VPS e ao p
 
 ---
 
+## 11. Backup automático do banco (cron na VPS)
+
+O `deploy/backup.sh` faz o mesmo backup do item 9.1, compacta (`.bak.gz`) e guarda os 14 últimos em
+`/opt/oficinasync-backups/diario/` (pasta separada dos backups que o `deploy.sh` faz antes de cada deploy).
+Se um deploy estiver rodando, espera ele terminar. Testado sem servidor: `bash deploy/test-backup.sh`.
+
+### 11.1. Instalar
+
+Não precisa entrar na VPS: o `deploy.sh` copia `deploy/oficinasync-backup.cron` para
+`/etc/cron.d/oficinasync-backup` em toda execução (se mudou). Como o deploy que **traz** o arquivo ainda roda
+o `deploy.sh` antigo, o agendamento entra no **deploy seguinte** — ou na hora, clicando em
+*Actions → Testar e publicar → Run workflow* (branch `production`) depois do primeiro.
+
+Roda todo dia às 06:30 do relógio da VPS (em UTC isso é 03:30 em Brasília). Para conferir, na VPS:
+`ls -lh /opt/oficinasync-backups/diario/` e `tail /var/log/oficinasync-backup.log`.
+Rodar à mão: `sudo /opt/oficinasync/deploy/backup.sh`.
+
+### 11.2. Saber se o backup parou (opcional)
+
+Crie um "check" grátis no healthchecks.io (período 1 dia) e acrescente no `/opt/oficinasync/.env.production`
+da VPS a linha:
+
+```
+BACKUP_PING_URL=https://hc-ping.com/SEU-CODIGO
+```
+
+O script só chama esse endereço quando o backup deu certo; se um dia não chamar, o healthchecks.io avisa por e-mail.
+
+### 11.3. Restaurar
+
+Igual ao 9.4 (esse sim precisa de alguém na VPS), descompactando antes: `gunzip -k /opt/oficinasync-backups/diario/oficinasync_AAAAMMDD_HHMMSS.bak.gz`
+e usar o `.bak` resultante no `docker cp`.
+
+**Limite:** os backups ficam no mesmo disco da VPS. Protege contra erro no banco, não contra perder a VPS.
+De vez em quando, baixe o mais recente pro computador (`scp root@oficinasync.com.br:/opt/oficinasync-backups/diario/oficinasync_*.bak.gz .`)
+ou ative o backup da própria Hostinger. Fotos e vídeos (volume do MinIO) não entram neste backup.
+
+---
+
+## 12. Aviso quando o site cair
+
+Duas opções grátis, dá pra usar as duas:
+
+1. **GitHub (já vem no repositório)**: o workflow `.github/workflows/monitor.yml` ("Site no ar") confere
+   `https://api.oficinasync.com.br/health` e `https://oficinasync.com.br/` de 15 em 15 minutos. Se um deles
+   não responder 3 vezes seguidas, abre um issue "Site fora do ar"; quando voltar, comenta e fecha. O aviso
+   chega por e-mail e no app do GitHub no celular (ative as notificações de "Issues" do repositório em
+   *Watch → Custom* se não chegar). Limites: o GitHub atrasa agendamentos às vezes, e desliga o agendamento
+   se o repositório ficar 60 dias sem commit (avisa por e-mail; religar em *Actions → Site no ar → Enable*).
+   Como o repositório é público, o issue também é público.
+2. **UptimeRobot** (mais rápido e não depende do GitHub): criar conta grátis em uptimerobot.com, *New monitor →
+   HTTP(s)*, endereço `https://api.oficinasync.com.br/health`, intervalo de 5 minutos, alerta por e-mail; o app
+   do UptimeRobot no celular manda notificação.
+
+### 12.1. O que olhar quando cair
+
+```bash
+ssh root@oficinasync.com.br
+cd /opt/oficinasync
+docker compose -f docker-compose.prod.yml --env-file .env.production ps        # algum container parado?
+docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail 100 backend
+df -h /                                                                         # disco cheio?
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d     # sobe o que estiver parado
+```
+
+---
+
 ## Riscos conhecidos / pendências de infra
 
-- **Backup automático**: hoje o backup do banco é manual (seção 9.1) e os volumes `sqlserver_data` /
-  `minio_data` (fotos, vídeos) não têm rotina automática. Vale configurar um cron de backup + cópia pra fora
-  da VPS (ex: outro servidor ou storage) quando der — protege contra perda do disco da VPS inteira.
-- **Monitoramento**: o endpoint `GET /health` existe pra isso — recomendado um monitor gratuito (ex: UptimeRobot)
-  batendo nele a cada minuto pra avisar por email/WhatsApp se o sistema cair.
+- **Backup**: o do banco é diário (seção 11), mas fica no disco da própria VPS, e o volume `minio_data`
+  (fotos, vídeos) não tem rotina. Falta uma cópia automática pra fora da VPS.
+- **Monitoramento**: seção 12.

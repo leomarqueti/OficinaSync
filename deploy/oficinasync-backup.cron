@@ -1,0 +1,7 @@
+# Backup diário do banco do OficinaSync.
+# Instalar: sudo cp /opt/oficinasync/deploy/oficinasync-backup.cron /etc/cron.d/oficinasync-backup
+# 06:30 no relógio da VPS (normalmente UTC) = 03:30 em Brasília, com a oficina fechada.
+# Log em /var/log/oficinasync-backup.log.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 6 * * * root /opt/oficinasync/deploy/backup.sh >> /var/log/oficinasync-backup.log 2>&1

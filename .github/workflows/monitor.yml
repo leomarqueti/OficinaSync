@@ -1,0 +1,70 @@
+name: Site no ar
+
+# Confere de 15 em 15 minutos se o site e a API respondem.
+# Se cair, abre um issue "Site fora do ar" neste repositório: o GitHub avisa o dono por e-mail
+# e no app do GitHub no celular. Quando voltar, comenta e fecha o mesmo issue.
+#
+# Limites (por isso o DEPLOY.md, seção 12, também sugere o UptimeRobot):
+# - o GitHub pode atrasar execuções agendadas em alguns minutos nos horários de pico;
+# - em repositório sem nenhum commit por 60 dias, o GitHub desliga os agendamentos
+#   (manda e-mail antes; religar é um clique em Actions > Site no ar > Enable workflow).
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: monitor-site
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  conferir:
+    name: Conferir site e API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITULO: Site fora do ar
+    steps:
+      - name: Testar (3 tentativas por endereço)
+        id: teste
+        run: |
+          falhas=""
+          for url in https://api.oficinasync.com.br/health https://oficinasync.com.br/; do
+            ok=no
+            for tentativa in 1 2 3; do
+              if curl -fsS --max-time 15 -o /dev/null "$url"; then ok=yes; break; fi
+              echo "Tentativa $tentativa falhou: $url"
+              sleep 20
+            done
+            [ "$ok" = yes ] || falhas="$falhas $url"
+          done
+          echo "falhas=$falhas" >> "$GITHUB_OUTPUT"
+          if [ -n "$falhas" ]; then echo "FORA DO AR:$falhas"; else echo "Tudo no ar."; fi
+
+      - name: Abrir ou fechar o aviso
+        env:
+          FALHAS: ${{ steps.teste.outputs.falhas }}
+        run: |
+          aberto="$(gh api "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq "map(select(.title == \"$TITULO\" and (.pull_request | not))) | .[0].number // empty")"
+          agora="$(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
+          if [ -n "$FALHAS" ]; then
+            if [ -z "$aberto" ]; then
+              gh api "repos/$GH_REPO/issues" -f title="$TITULO" -f body="Às $agora (horário de Brasília) não responderam:$FALHAS
+
+          Fecho este aviso sozinho quando voltar. O que conferir na VPS: DEPLOY.md, seção 12." >/dev/null
+              echo "Aviso aberto."
+            else
+              echo "Aviso já aberto (#$aberto)."
+            fi
+          elif [ -n "$aberto" ]; then
+            gh api "repos/$GH_REPO/issues/$aberto/comments" -f body="Voltou ao ar. Conferido às $agora (horário de Brasília)." >/dev/null
+            gh api -X PATCH "repos/$GH_REPO/issues/$aberto" -f state=closed >/dev/null
+            echo "Aviso #$aberto fechado."
+          fi
