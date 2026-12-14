@@ -11,7 +11,10 @@ describe('parseOrderIds', () => {
   });
 
   it('corta no limite pra ninguém pedir o banco inteiro de uma vez', () => {
-    const many = Array.from({ length: MAX_CREW_ORDERS + 50 }, (_, i) => i + 1).join(',');
+    const many = Array.from(
+      { length: MAX_CREW_ORDERS + 50 },
+      (_, i) => i + 1,
+    ).join(',');
     expect(parseOrderIds(many)).toHaveLength(MAX_CREW_ORDERS);
   });
 });

@@ -19,7 +19,11 @@ import { isOffice } from './internal-access';
 import { ServiceOrderParticipants } from './service-order-participant.entity';
 
 export type Face = { user_id: number; name: string; avatar_url: string | null };
-export type Crew = { service_order_id: number; responsible: Face; helpers: Face[] };
+export type Crew = {
+  service_order_id: number;
+  responsible: Face;
+  helpers: Face[];
+};
 
 @Injectable()
 export class AvatarService {
@@ -37,31 +41,49 @@ export class AvatarService {
   ) {}
 
   async face(u: Users): Promise<Face> {
-    return { user_id: u.user_id, name: u.name, avatar_url: await avatarUrlOf(this.minio, u) };
+    return {
+      user_id: u.user_id,
+      name: u.name,
+      avatar_url: await avatarUrlOf(this.minio, u),
+    };
   }
 
   /** Confere oficina e perfil; devolve quem vai ter a foto trocada. */
   private async loadTarget(actorId: number, targetId: number): Promise<Users> {
     const actor = await this.usersService.findById(actorId);
-    const target = await this.users.findOne({ where: { user_id: targetId }, relations: { tenant: true } });
+    const target = await this.users.findOne({
+      where: { user_id: targetId },
+      relations: { tenant: true },
+    });
     if (!target) throw new NotFoundException('Funcionário não encontrado.');
 
     const allowed = canEditAvatar(
-      { user_id: actor.user_id, role: actor.role, tenant_id: actor.tenant?.id ?? null },
+      {
+        user_id: actor.user_id,
+        role: actor.role,
+        tenant_id: actor.tenant?.id ?? null,
+      },
       { user_id: target.user_id, tenant_id: target.tenant?.id ?? null },
     );
     if (!allowed) {
-      throw new ForbiddenException('Você só pode trocar a sua foto. O escritório troca a de qualquer funcionário.');
+      throw new ForbiddenException(
+        'Você só pode trocar a sua foto. O escritório troca a de qualquer funcionário.',
+      );
     }
     return target;
   }
 
-  async upload(actorId: number, targetId: number, file: Express.Multer.File): Promise<Face> {
+  async upload(
+    actorId: number,
+    targetId: number,
+    file: Express.Multer.File,
+  ): Promise<Face> {
     if (!file) throw new BadRequestException('Foto não enviada.');
     const target = await this.loadTarget(actorId, targetId);
     const tenantId = target.tenant!.id;
 
-    const quotaBytes = Number(this.config.get('TENANT_STORAGE_QUOTA_MB') ?? 2048) * 1024 * 1024;
+    const quotaBytes =
+      Number(this.config.get('TENANT_STORAGE_QUOTA_MB') ?? 2048) * 1024 * 1024;
     const used = await this.mediaService.getTenantUsageBytes(tenantId);
     // a foto antiga sai, então não conta duas vezes
     if (exceedsQuota(used - (target.avatar_size ?? 0), file.size, quotaBytes)) {
@@ -70,24 +92,35 @@ export class AvatarService {
       );
     }
 
-    const uploaded = await this.minio.upload(file, { onlyImages: true, folder: 'avatars' });
+    const uploaded = await this.minio.upload(file, {
+      onlyImages: true,
+      folder: 'avatars',
+    });
     const previous = target.avatar_object_name;
 
     await this.users.update(
       { user_id: target.user_id },
       { avatar_object_name: uploaded.object_name, avatar_size: uploaded.size },
     );
-    if (previous) await this.minio.removeObject(previous).catch(() => undefined);
+    if (previous)
+      await this.minio.removeObject(previous).catch(() => undefined);
 
-    return this.face({ ...target, avatar_object_name: uploaded.object_name } as Users);
+    return this.face({
+      ...target,
+      avatar_object_name: uploaded.object_name,
+    } as Users);
   }
 
   async remove(actorId: number, targetId: number): Promise<Face> {
     const target = await this.loadTarget(actorId, targetId);
     const previous = target.avatar_object_name;
 
-    await this.users.update({ user_id: target.user_id }, { avatar_object_name: null, avatar_size: null });
-    if (previous) await this.minio.removeObject(previous).catch(() => undefined);
+    await this.users.update(
+      { user_id: target.user_id },
+      { avatar_object_name: null, avatar_size: null },
+    );
+    if (previous)
+      await this.minio.removeObject(previous).catch(() => undefined);
 
     return { user_id: target.user_id, name: target.name, avatar_url: null };
   }
@@ -99,7 +132,9 @@ export class AvatarService {
   async crews(actorId: number, orderIds: number[]): Promise<Crew[]> {
     const me = await this.usersService.findById(actorId);
     if (!me.tenant || !isOffice(me.role)) {
-      throw new ForbiddenException('Só o escritório vê a equipe de todas as OS.');
+      throw new ForbiddenException(
+        'Só o escritório vê a equipe de todas as OS.',
+      );
     }
     if (orderIds.length === 0) return [];
 
@@ -111,7 +146,9 @@ export class AvatarService {
 
     const rows = await this.participants.find({
       where: {
-        serviceOrder: { service_order_id: In(orders.map((o) => o.service_order_id)) },
+        serviceOrder: {
+          service_order_id: In(orders.map((o) => o.service_order_id)),
+        },
         tenant: { id: me.tenant.id },
       },
       relations: { user: true, serviceOrder: true },
@@ -124,7 +161,9 @@ export class AvatarService {
         responsible: await this.face(o.responsible ?? o.user),
         helpers: await Promise.all(
           rows
-            .filter((r) => r.serviceOrder.service_order_id === o.service_order_id)
+            .filter(
+              (r) => r.serviceOrder.service_order_id === o.service_order_id,
+            )
             .map((r) => this.face(r.user)),
         ),
       })),

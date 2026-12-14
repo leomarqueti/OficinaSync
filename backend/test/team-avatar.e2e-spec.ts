@@ -1,7 +1,12 @@
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createTestApp } from './helpers/test-app';
-import { createStaff, createTenantWithOwner, type Owner, type Staff } from './helpers/seed';
+import {
+  createStaff,
+  createTenantWithOwner,
+  type Owner,
+  type Staff,
+} from './helpers/seed';
 import { openOrderAs, pngOfSize } from './helpers/fixtures';
 import { Role } from '../src/modules/users/role.enum';
 import { MediaService } from '../src/modules/medias/media.service';
@@ -18,14 +23,22 @@ describe('foto do funcionário (rosto redondo nas OS)', () => {
 
   const server = () => app.getHttpServer();
   const as = (t: string) => ({ Authorization: `Bearer ${t}` });
-  const upload = (t: string, userId: number, buffer: Buffer = pngOfSize(2048), name = 'rosto.png') =>
+  const upload = (
+    t: string,
+    userId: number,
+    buffer: Buffer = pngOfSize(2048),
+    name = 'rosto.png',
+  ) =>
     request(server())
       .post(`/users/${userId}/avatar`)
       .set(as(t))
       .attach('file', buffer, { filename: name, contentType: 'image/png' });
-  const remove = (t: string, userId: number) => request(server()).delete(`/users/${userId}/avatar`).set(as(t));
+  const remove = (t: string, userId: number) =>
+    request(server()).delete(`/users/${userId}/avatar`).set(as(t));
   const crews = (t: string, ids: number[]) =>
-    request(server()).get(`/crews?order_ids=${ids.join(',')}`).set(as(t));
+    request(server())
+      .get(`/crews?order_ids=${ids.join(',')}`)
+      .set(as(t));
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -39,7 +52,11 @@ describe('foto do funcionário (rosto redondo nas OS)', () => {
     await request(server())
       .put(`/service_orders/${orderId}/participants`)
       .set(as(mech1.token))
-      .send({ participants: [{ user_id: mech2.user.user_id, share_percent: 30, task: 'elétrica' }] })
+      .send({
+        participants: [
+          { user_id: mech2.user.user_id, share_percent: 30, task: 'elétrica' },
+        ],
+      })
       .expect(200);
   });
 
@@ -48,18 +65,31 @@ describe('foto do funcionário (rosto redondo nas OS)', () => {
   });
 
   it('sem foto, as telas recebem avatar_url null (mostram as iniciais)', async () => {
-    const me = await request(server()).get('/users/me').set(as(mech1.token)).expect(200);
+    const me = await request(server())
+      .get('/users/me')
+      .set(as(mech1.token))
+      .expect(200);
     expect(me.body.avatar_url).toBeNull();
-    const team = await request(server()).get('/users/team').set(as(mech1.token)).expect(200);
+    const team = await request(server())
+      .get('/users/team')
+      .set(as(mech1.token))
+      .expect(200);
     expect(team.body[0]).toHaveProperty('avatar_url', null);
   });
 
   it('o funcionário põe a própria foto; aparece no /users/me e entra na cota da oficina', async () => {
     const before = await app.get(MediaService).getTenantUsageBytes(a.tenant.id);
-    const res = await upload(mech1.token, mech1.user.user_id, pngOfSize(40 * 1024)).expect(201);
+    const res = await upload(
+      mech1.token,
+      mech1.user.user_id,
+      pngOfSize(40 * 1024),
+    ).expect(201);
     expect(res.body.avatar_url).toMatch(/^https?:\/\//);
 
-    const me = await request(server()).get('/users/me').set(as(mech1.token)).expect(200);
+    const me = await request(server())
+      .get('/users/me')
+      .set(as(mech1.token))
+      .expect(200);
     expect(me.body.avatar_url).toMatch(/^https?:\/\//);
 
     const after = await app.get(MediaService).getTenantUsageBytes(a.tenant.id);
@@ -82,13 +112,24 @@ describe('foto do funcionário (rosto redondo nas OS)', () => {
   });
 
   it('só aceita imagem de verdade; sem arquivo → 400; usuário inexistente → 404', async () => {
-    await upload(mech1.token, mech1.user.user_id, Buffer.from('isto não é uma foto'), 'x.txt').expect(400);
-    await request(server()).post(`/users/${mech1.user.user_id}/avatar`).set(as(mech1.token)).expect(400);
+    await upload(
+      mech1.token,
+      mech1.user.user_id,
+      Buffer.from('isto não é uma foto'),
+      'x.txt',
+    ).expect(400);
+    await request(server())
+      .post(`/users/${mech1.user.user_id}/avatar`)
+      .set(as(mech1.token))
+      .expect(400);
     await upload(a.token, 999999).expect(404);
   });
 
   it('a OS mostra o rosto do responsável e dos ajudantes', async () => {
-    const res = await request(server()).get(`/service_orders/${orderId}/internal`).set(as(a.token)).expect(200);
+    const res = await request(server())
+      .get(`/service_orders/${orderId}/internal`)
+      .set(as(a.token))
+      .expect(200);
     expect(res.body.responsible.avatar_url).toMatch(/^https?:\/\//);
     expect(res.body.participants[0].avatar_url).toMatch(/^https?:\/\//);
   });
@@ -100,7 +141,9 @@ describe('foto do funcionário (rosto redondo nas OS)', () => {
     const crew = res.body[0];
     expect(crew.service_order_id).toBe(orderId);
     expect(crew.responsible.user_id).toBe(mech1.user.user_id);
-    expect(crew.helpers.map((h: { user_id: number }) => h.user_id)).toEqual([mech2.user.user_id]);
+    expect(crew.helpers.map((h: { user_id: number }) => h.user_id)).toEqual([
+      mech2.user.user_id,
+    ]);
     expect(JSON.stringify(res.body)).not.toMatch(/share_percent|elétrica/);
   });
 
@@ -111,7 +154,10 @@ describe('foto do funcionário (rosto redondo nas OS)', () => {
   it('tirar a foto volta para as iniciais', async () => {
     const res = await remove(mech1.token, mech1.user.user_id).expect(200);
     expect(res.body.avatar_url).toBeNull();
-    const me = await request(server()).get('/users/me').set(as(mech1.token)).expect(200);
+    const me = await request(server())
+      .get('/users/me')
+      .set(as(mech1.token))
+      .expect(200);
     expect(me.body.avatar_url).toBeNull();
   });
 });
