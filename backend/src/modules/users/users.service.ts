@@ -321,6 +321,8 @@ export class UsersService {
       phone: u.phone,
       is_active: u.is_active,
       created_at: u.created_at,
+      // o controller troca pelo avatar_url assinado (o service não conhece o MinIO)
+      avatar_object_name: u.avatar_object_name,
     };
   }
 

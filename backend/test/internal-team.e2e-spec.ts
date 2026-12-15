@@ -57,7 +57,7 @@ describe('equipe da OS (porcentagens) e comissões', () => {
   it('mecânico comum recebe SÓ a própria linha (colega e total não vazam)', async () => {
     const read = await internal(mech2.token).expect(200);
     expect(read.body.participants).toEqual([
-      { user_id: mech2.user.user_id, name: expect.any(String), share_percent: 30, task: 'diagnóstico' },
+      { user_id: mech2.user.user_id, name: expect.any(String), avatar_url: null, share_percent: 30, task: 'diagnóstico' },
     ]);
     expect(read.body.my_share_percent).toBe(30);
     expect(read.body.responsible_share_percent).toBeNull();

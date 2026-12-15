@@ -30,6 +30,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { API_URL, apiFetch } from "@/lib/api";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
+import { AvatarStack } from "@/components/kit";
+import { crewFaces, type CrewFace } from "@/lib/internalApi";
 import { Lightbox, type LightboxMedia } from "@/components/media/Lightbox";
 import { ArrivalCard } from "@/components/os/ArrivalCard";
 import { MoreActionsSheet, type MoreAction } from "@/components/os/MoreActionsSheet";
@@ -98,6 +100,8 @@ export function OsWorkPage() {
   const [downloadingReport, setDownloadingReport] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [canSeeSheet, setCanSeeSheet] = useState(false);
+  // rostos de quem está no carro (a API já corta o que cada perfil não pode ver)
+  const [crew, setCrew] = useState<CrewFace[]>([]);
   const [triggeringVideo, setTriggeringVideo] = useState(false);
   const [lightboxMedia, setLightboxMedia] = useState<LightboxMedia | null>(null);
 
@@ -107,9 +111,18 @@ export function OsWorkPage() {
 
   useEffect(() => {
     if (!id) return;
-    apiFetch<{ can: { see_sheet: boolean } }>(`/service_orders/${id}/internal`, { silent: true })
-      .then((r) => setCanSeeSheet(r.can.see_sheet))
-      .catch(() => setCanSeeSheet(false));
+    apiFetch<{ can: { see_sheet: boolean }; responsible: CrewFace; participants: CrewFace[] }>(
+      `/service_orders/${id}/internal`,
+      { silent: true },
+    )
+      .then((r) => {
+        setCanSeeSheet(r.can.see_sheet);
+        setCrew(crewFaces(r));
+      })
+      .catch(() => {
+        setCanSeeSheet(false);
+        setCrew([]);
+      });
   }, [id]);
 
   const fetchOrder = useCallback(async () => {
@@ -407,6 +420,16 @@ export function OsWorkPage() {
               </p>
             )}
           </div>
+          {crew.length > 0 && (
+            <button
+              type="button"
+              aria-label="Quem está trabalhando neste carro"
+              onClick={() => navigate(`/os/${data.service_order_id}/escritorio`)}
+              className="shrink-0"
+            >
+              <AvatarStack faces={crew} size="sm" max={3} />
+            </button>
+          )}
           {(data.status === "done" || data.status === "cancelled") && (
             <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip.className}`}>{chip.label}</span>
           )}

@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 
 export type Role = "owner" | "mechanic" | "receptionist";
-export type Me = { user_id: number; name: string; email: string | null; role: Role; tenant_name: string | null };
+export type Me = {
+  user_id: number;
+  name: string;
+  email: string | null;
+  role: Role;
+  tenant_name: string | null;
+  avatar_url: string | null;
+};
 
 export const isOfficeRole = (role?: Role | null) => role === "owner" || role === "receptionist";
 
@@ -39,4 +46,9 @@ export function useMe() {
 
 export function clearMeCache() {
   cached = null;
+}
+
+/** Depois de trocar a própria foto: as telas que usarem `useMe` a seguir já veem a nova. */
+export function patchMeCache(patch: Partial<Me>) {
+  if (cached) cached = { ...cached, ...patch };
 }

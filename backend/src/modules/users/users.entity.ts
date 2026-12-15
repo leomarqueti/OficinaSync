@@ -52,6 +52,14 @@ export class Users {
   @Column({ type: 'datetime2', nullable: true })
   pin_locked_until: Date | null;
 
+  /** Foto do funcionário (rosto redondo nas OS). Objeto no MinIO, mesmo bucket das mídias. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  avatar_object_name: string | null;
+
+  /** Tamanho em bytes — entra na cota de armazenamento da oficina. */
+  @Column({ type: 'int', nullable: true })
+  avatar_size: number | null;
+
   @Column({
     type: 'varchar',
     default: Role.OWNER,

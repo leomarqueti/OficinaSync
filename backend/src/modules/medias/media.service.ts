@@ -49,7 +49,19 @@ export class MediaService {
         [tenantId],
       );
 
-    return Number(row?.total ?? 0) + Number(partRows[0]?.total ?? 0);
+    // fotos dos funcionários (rosto nas OS) também
+    const avatarRows: Array<{ total: string | number }> =
+      await this.mediaRepository.manager.query(
+        `SELECT COALESCE(SUM(CAST(avatar_size AS BIGINT)), 0) AS total
+           FROM users WHERE tenant_id = @0`,
+        [tenantId],
+      );
+
+    return (
+      Number(row?.total ?? 0) +
+      Number(partRows[0]?.total ?? 0) +
+      Number(avatarRows[0]?.total ?? 0)
+    );
   }
 
   async create(

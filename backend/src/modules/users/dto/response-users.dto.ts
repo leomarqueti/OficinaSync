@@ -23,4 +23,8 @@ export class ResponseUserDto {
     { toClassOnly: true },
   )
   tenant_name: string | null;
+
+  /** URL temporária da foto do funcionário (preenchida pelo controller), ou null. */
+  @Expose()
+  avatar_url: string | null;
 }

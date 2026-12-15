@@ -10,7 +10,9 @@ import { PasswordStrength } from "@/components/fields/PasswordStrength";
 import { apiFetch } from "@/lib/api";
 import { isStrongPassword } from "@/lib/validators";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
-import { isOfficeRole, useMe } from "@/lib/me";
+import { isOfficeRole, patchMeCache, useMe } from "@/lib/me";
+import { AvatarPicker } from "@/components/team/AvatarPicker";
+import type { Face } from "@/components/kit";
 import { resetTour } from "@/lib/tours";
 import { fieldClass } from "@/components/kit";
 
@@ -21,6 +23,9 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const { mode } = useShellMode();
   const { me } = useMe();
+
+  const [myFace, setMyFace] = useState<Face | null>(null);
+  const face: Face | null = myFace ?? (me ? { user_id: me.user_id, name: me.name, avatar_url: me.avatar_url ?? null } : null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -71,6 +76,26 @@ export function SettingsPage() {
                   Minhas comissões
                 </BigButton>
               </section>
+            )}
+
+            {face && (
+              <div className="mt-6 rounded-3xl border border-border bg-card p-6">
+                <h2 className="text-lg font-semibold">Sua foto</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Aparece redonda nas OS em que você trabalha, pro escritório ver quem está em cada carro.
+                </p>
+                <div className="mt-4">
+                  <AvatarPicker
+                    face={face}
+                    size="lg"
+                    withLabels
+                    onChanged={(next) => {
+                      setMyFace(next);
+                      patchMeCache({ avatar_url: next.avatar_url });
+                    }}
+                  />
+                </div>
+              </div>
             )}
 
             {isOfficeRole(me?.role) && (

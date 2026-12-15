@@ -63,7 +63,7 @@ describe('ficha do escritório e vazamento dos dados internos', () => {
   it('traz equipe com a parte do responsável e os dados que faltam do cliente/carro', async () => {
     const res = (await sheet(a.token).expect(200)).body;
     expect(res.responsible).toMatchObject({ user_id: mech1.user.user_id, share_percent: 70 });
-    expect(res.participants).toEqual([{ user_id: mech2.user.user_id, name: expect.any(String), share_percent: 30, task: `${SENTINEL} tarefa` }]);
+    expect(res.participants).toEqual([{ user_id: mech2.user.user_id, name: expect.any(String), avatar_url: null, share_percent: 30, task: `${SENTINEL} tarefa` }]);
     expect(res.client).toBeNull();
     expect(res.missing_data.client.length).toBeGreaterThan(0);
     expect(res.services).toEqual([{ service_id: expect.any(Number), description: `${SENTINEL} serviço`, price: 80 }]);

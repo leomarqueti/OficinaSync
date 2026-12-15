@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { BigButton, fieldClass } from "@/components/kit";
+import { AvatarPicker } from "@/components/team/AvatarPicker";
 import { PhoneField } from "@/components/fields/PhoneField";
 import { apiFetch } from "@/lib/api";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
@@ -39,6 +40,7 @@ type Member = {
   email: string | null;
   phone: string | null;
   is_active: boolean;
+  avatar_url: string | null;
 };
 
 type InviteLink = { message: string; link: string; qr_data_url: string; expires_at: string; email_sent?: boolean };
@@ -191,6 +193,14 @@ export function TeamPage() {
             <ul className="mt-4 flex flex-col gap-2">
               {members.map((m) => (
                 <li key={m.user_id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/[0.04] p-3">
+                  <AvatarPicker
+                    face={m}
+                    onChanged={(next) =>
+                      setMembers((list) =>
+                        list.map((x) => (x.user_id === next.user_id ? { ...x, avatar_url: next.avatar_url } : x)),
+                      )
+                    }
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">
                       {m.name}{" "}

@@ -18,31 +18,45 @@ import { plainToInstance } from 'class-transformer';
 import { ResponseUserDto } from './dto/response-users.dto';
 import { JwtAuthGuard } from '../AuthModule/jwt-auth.guard';
 import { SetActiveDto } from './dto/set-active.dto';
+import { MinioService } from '../minio/minio.service';
+import { avatarUrlOf } from './avatar';
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly minio: MinioService,
+  ) {}
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async me(@Req() req: any): Promise<ResponseUserDto> {
     const user = await this.usersService.findById(req.user.sub);
 
-    return plainToInstance(ResponseUserDto, user);
+    const dto = plainToInstance(ResponseUserDto, user);
+    dto.avatar_url = await avatarUrlOf(this.minio, user);
+    return dto;
   }
 
   /** Equipe da oficina (só o dono), com celular/e-mail e quem está desativado. */
   @Get('members')
   @UseGuards(JwtAuthGuard)
   async members(@Req() req: any) {
-    return this.usersService.listMembers(req.user.sub);
+    const members = await this.usersService.listMembers(req.user.sub);
+    return Promise.all(
+      members.map(async ({ avatar_object_name, ...m }) => ({
+        ...m,
+        avatar_url: await avatarUrlOf(this.minio, { avatar_object_name }),
+      })),
+    );
   }
 
   @Patch(':id/active')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async setActive(@Param('id', ParseIntPipe) id: number, @Body() dto: SetActiveDto, @Req() req: any) {
-    return this.usersService.setActive(req.user.sub, id, dto.active);
+    const { avatar_object_name, ...member } = await this.usersService.setActive(req.user.sub, id, dto.active);
+    return { ...member, avatar_url: await avatarUrlOf(this.minio, { avatar_object_name }) };
   }
 
   @Patch('me/password')
