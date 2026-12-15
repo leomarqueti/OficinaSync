@@ -17,6 +17,7 @@ import {
   Radio,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BigButton } from "@/components/kit";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -400,6 +401,11 @@ export function OsWorkPage() {
               <span className="font-mono text-base font-bold text-white">{data.car.plate}</span> · OS #{data.service_order_id} ·{" "}
               {clientLabel(data.client?.name)} · {kmLabel(data.mileage_in)}
             </p>
+            {data.completed_by && data.opened_by && (
+              <p className="truncate text-xs text-white/60">
+                Aberta por {data.opened_by.name.split(" ")[0]} · completada por {data.completed_by.name.split(" ")[0]}
+              </p>
+            )}
           </div>
           {(data.status === "done" || data.status === "cancelled") && (
             <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip.className}`}>{chip.label}</span>
@@ -413,6 +419,18 @@ export function OsWorkPage() {
             <MoreHorizontal className="h-6 w-6" aria-hidden="true" />
           </button>
         </header>
+
+        {data.pre_open && (
+          <div className="flex flex-col gap-3 rounded-2xl border-2 border-brand/50 bg-brand/10 p-4" data-testid="pre-open-banner">
+            <p className="text-base font-semibold">
+              {data.opened_by ? `${data.opened_by.name.split(" ")[0]} anotou este carro no escritório.` : "O escritório anotou este carro."} Falta
+              abrir: KM e fotos de entrada.
+            </p>
+            <BigButton onClick={() => navigate(`/os-client-create?placa=${encodeURIComponent(data.car.plate)}`)}>
+              Completar a abertura
+            </BigButton>
+          </div>
+        )}
 
         {!data.is_complete && (
           <div className="flex items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3">

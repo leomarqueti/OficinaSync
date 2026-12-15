@@ -1,4 +1,4 @@
-import { Car, Plus, Search } from "lucide-react";
+import { Car, NotebookPen, Plus, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ActionTile, PageHeader, StatusChip } from "@/components/kit";
 import { Stagger, StaggerItem } from "@/components/motion/Stagger";
@@ -9,6 +9,8 @@ export type SimpleOrder = {
   service_order_id: number;
   photo_url: string | null;
   is_complete?: boolean;
+  /** Pré-OS do escritório: o toque leva direto pra abertura guiada com a placa. */
+  pre_open?: boolean;
   car: { brand: string | null; model: string | null; year: number | null; color: string | null; plate: string };
 };
 
@@ -18,7 +20,18 @@ function greetingByHour(): string {
 }
 
 /** Início do modo simples: saudação, 2 atalhos grandes e os carros abertos em cartões grandes. */
-export function SimpleHome({ orders, loading, userName }: { orders: SimpleOrder[]; loading: boolean; userName?: string }) {
+export function SimpleHome({
+  orders,
+  loading,
+  userName,
+  canNote = false,
+}: {
+  orders: SimpleOrder[];
+  loading: boolean;
+  userName?: string;
+  /** Escritório (dono/recepção) ganha o atalho "Anotar carro". */
+  canNote?: boolean;
+}) {
   const navigate = useNavigate();
   const first = userName?.trim().split(/\s+/)[0];
 
@@ -36,6 +49,11 @@ export function SimpleHome({ orders, loading, userName }: { orders: SimpleOrder[
       <div className="grid grid-cols-2 gap-3">
         <ActionTile tone="brand" icon={<Plus />} label="Carro novo" onClick={() => navigate("/os-client-create")} />
         <ActionTile icon={<Search />} label="Buscar" onClick={() => navigate("/veiculos")} />
+        {canNote && (
+          <div className="col-span-2">
+            <ActionTile icon={<NotebookPen />} label="Anotar carro" onClick={() => navigate("/anotar-carro")} />
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -54,7 +72,13 @@ export function SimpleHome({ orders, loading, userName }: { orders: SimpleOrder[
               <button
                 type="button"
                 aria-label={`OS ${order.service_order_id}: ${carTitle(order.car)}`}
-                onClick={() => navigate(`/os/${order.service_order_id}`)}
+                onClick={() =>
+                  navigate(
+                    order.pre_open
+                      ? `/os-client-create?placa=${encodeURIComponent(order.car.plate)}`
+                      : `/os/${order.service_order_id}`,
+                  )
+                }
                 className="flex min-h-24 w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3 text-left transition-transform active:scale-[0.98]"
               >
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/[0.06]">
@@ -73,7 +97,9 @@ export function SimpleHome({ orders, loading, userName }: { orders: SimpleOrder[
                   <p className="truncate font-display text-xl font-extrabold uppercase leading-tight">{carTitle(order.car)}</p>
                   <p className="truncate text-sm text-white/70">{carDetails(order.car)}</p>
                   <div className="mt-1.5">
-                    {order.is_complete === false ? (
+                    {order.pre_open ? (
+                      <StatusChip tone="neutral">Escritório anotou · falta abrir</StatusChip>
+                    ) : order.is_complete === false ? (
                       <StatusChip tone="alert">Dados pendentes</StatusChip>
                     ) : (
                       <StatusChip tone="ok">Em andamento</StatusChip>

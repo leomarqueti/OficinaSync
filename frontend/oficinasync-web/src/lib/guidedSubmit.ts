@@ -63,8 +63,10 @@ export async function submitGuidedOpen(
     progress.uploaded.push(label);
   };
 
-  let clientId: number | null = state.clientPresent ? state.client.client_id : null;
-  if (state.clientPresent && clientId === null) {
+  // pré-OS com cliente anotado: o cliente já está na OS, não cria nem troca
+  const clientFromOffice = !!state.preOrder?.client;
+  let clientId: number | null = state.clientPresent && !clientFromOffice ? state.client.client_id : null;
+  if (state.clientPresent && !clientFromOffice && clientId === null) {
     if (!progress.clientId) {
       const c = state.client;
       const res = await deps.json("POST", "/clients", {
@@ -94,8 +96,19 @@ export async function submitGuidedOpen(
   }
 
   if (!progress.orderId) {
-    const order = await deps.json("POST", "/service_orders", buildOrderPayload(state, progress.carId, clientId));
-    progress.orderId = order.service_order_id as number;
+    if (state.preOrder) {
+      // pré-OS do escritório: completa a MESMA OS (relato + KM de hoje), nunca abre outra
+      const id = state.preOrder.service_order_id;
+      await deps.json("PATCH", `/service_orders/${id}/complete-opening`, {
+        client_complaint: state.defect.trim(),
+        mileage_in: Number(onlyDigits(state.km)),
+        ...(!state.preOrder.client && clientId != null ? { client_id: clientId } : {}),
+      });
+      progress.orderId = id;
+    } else {
+      const order = await deps.json("POST", "/service_orders", buildOrderPayload(state, progress.carId, clientId));
+      progress.orderId = order.service_order_id as number;
+    }
   }
   const orderId = progress.orderId;
 

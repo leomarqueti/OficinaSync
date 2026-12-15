@@ -85,6 +85,11 @@ export type ServiceOrderData = {
   is_complete: boolean;
   missing_data: MissingData;
   sections: SectionItem[];
+  /** Pré-OS: o escritório anotou e o mecânico ainda não completou a abertura (KM + fotos). */
+  pre_open?: boolean;
+  opened_by?: { user_id: number; name: string; role: string };
+  /** Quem completou a abertura que outra pessoa começou. */
+  completed_by?: { user_id: number; name: string; role: string } | null;
 };
 
 /** Ordem e rótulos das etapas do ciclo da OS. */

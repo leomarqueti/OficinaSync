@@ -74,6 +74,12 @@ Dono do projeto: Leonardo (mecânico há 11 anos, formado em ADS). Objetivo atua
    - `GET /service_orders/public/:token` (rota pública, sem JWT) retorna só sections publicadas com presigned URLs do MinIO
 6. **Finalizar OS:**
    - `PATCH /service_orders/:id/finish` seta `status: done` e `finished_at: new Date()`
+7. **Pré-OS (escritório anota, mecânico completa pela placa — e o inverso):**
+   - Escritório (owner/receptionist) em `/anotar-carro`: `POST /service_orders/pre-open` com placa obrigatória e cliente/telefone/modelo/pedido opcionais → OS com `pre_open = true`, sem KM. Mecânico não pode (403).
+   - `GET /service_orders/open-by-plate/:plate` (placa antiga ou Mercosul, qualquer caixa, com ou sem traço) lista as OS abertas do carro na oficina, pré-OS primeiro.
+   - Mecânico digita a placa na abertura guiada → cartão "Continuar essa OS" → `PATCH /service_orders/:id/complete-opening` (relato + KM) na MESMA OS, depois check-in com fotos. Grava `completed_by_user_id`/`completed_at`.
+   - Inverso: o escritório digita a placa de um carro que o mecânico já abriu → junta com `PATCH /:id/complete-data` (cliente se faltar, `client_request` soma "Pedido no escritório: …" ao relato, nunca renomeia cliente que já está na OS).
+   - Proteções: `POST /service_orders` recusa (409) carro com pré-OS aberta; pré-OS repetida dá 409; pré-OS não finaliza (409). Migration `1792800000000-PreOpenServiceOrder`.
 
 ## Módulos e serviços do backend
 
