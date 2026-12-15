@@ -62,6 +62,8 @@ export type ServiceOrderData = {
   client_complaint: string;
   created_at: string;
   finished_at?: string | null;
+  /** Cancelada pelo escritório: quando, por quê e quem (o motivo é só da equipe). */
+  cancelled?: { at: string; reason: string | null; by: { user_id: number; name: string } | null } | null;
   promo_video_status?: "none" | "processing" | "ready" | "failed";
   /** Recursos liberados pelo servidor (ex: geração do vídeo de divulgação). */
   features?: { promo_video: boolean };

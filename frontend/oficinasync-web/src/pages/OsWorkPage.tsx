@@ -15,6 +15,8 @@ import {
   MoreHorizontal,
   Plus,
   Radio,
+  RotateCcw,
+  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BigButton } from "@/components/kit";
@@ -53,6 +55,9 @@ import {
   type TestItem,
 } from "@/components/os/types";
 import { currentStep, listedSections, mainSteps, MAIN_STEPS } from "@/lib/osFlow";
+import { isOfficeRole, useMe } from "@/lib/me";
+import { canCancelStatus, canReopenStatus } from "@/lib/orderLifecycle";
+import { CancelOrderDialog, ReopenOrderDialog } from "@/components/office/OrderLifecycleDialogs";
 
 const statusChip: Record<string, { label: string; className: string }> = {
   open: { label: "Em aberto", className: "border-amber-400/30 bg-amber-400/10 text-amber-300" },
@@ -98,6 +103,9 @@ export function OsWorkPage() {
   const [downloadingReport, setDownloadingReport] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [canSeeSheet, setCanSeeSheet] = useState(false);
+  const { me } = useMe();
+  const isOffice = isOfficeRole(me?.role);
+  const [lifecycle, setLifecycle] = useState<"cancel" | "reopen" | null>(null);
   const [triggeringVideo, setTriggeringVideo] = useState(false);
   const [lightboxMedia, setLightboxMedia] = useState<LightboxMedia | null>(null);
 
@@ -377,8 +385,15 @@ export function OsWorkPage() {
       icon: <Plus />,
       onClick: () => setCreateSectionType(type),
     })),
-    ...(data.status !== "done"
+    ...(data.status !== "done" && data.status !== "cancelled"
       ? [{ label: "Finalizar OS", icon: <Flag />, onClick: () => navigate(`/os/${data.service_order_id}/finalizar`) }]
+      : []),
+    // só escritório: cancelar a OS que está na oficina, reabrir a finalizada ou cancelada
+    ...(isOffice && canCancelStatus(data.status)
+      ? [{ label: "Cancelar OS", icon: <XCircle />, onClick: () => setLifecycle("cancel") }]
+      : []),
+    ...(isOffice && canReopenStatus(data.status)
+      ? [{ label: "Reabrir OS", icon: <RotateCcw />, onClick: () => setLifecycle("reopen") }]
       : []),
   ];
 
@@ -419,6 +434,22 @@ export function OsWorkPage() {
             <MoreHorizontal className="h-6 w-6" aria-hidden="true" />
           </button>
         </header>
+
+        {data.status === "cancelled" && (
+          <div className="flex flex-col gap-3 rounded-2xl border-2 border-red-400/50 bg-red-400/10 p-4" data-testid="cancelled-banner">
+            <p className="text-base font-semibold text-red-200">
+              Esta OS foi cancelada
+              {data.cancelled?.by ? ` por ${data.cancelled.by.name.split(" ")[0]}` : ""}.
+            </p>
+            {data.cancelled?.reason && <p className="text-sm text-foreground/80">Motivo: {data.cancelled.reason}</p>}
+            {isOffice && (
+              <Button variant="outline" className="h-11 w-fit" onClick={() => setLifecycle("reopen")}>
+                <RotateCcw className="mr-1.5 h-4 w-4" />
+                Reabrir OS
+              </Button>
+            )}
+          </div>
+        )}
 
         {data.pre_open && (
           <div className="flex flex-col gap-3 rounded-2xl border-2 border-brand/50 bg-brand/10 p-4" data-testid="pre-open-banner">
@@ -520,6 +551,17 @@ export function OsWorkPage() {
         />
       )}
       <MoreActionsSheet open={moreOpen} onClose={() => setMoreOpen(false)} actions={moreActions} />
+      <CancelOrderDialog
+        target={lifecycle === "cancel" ? { service_order_id: data.service_order_id, label: `${carTitle(data.car)} ${data.car.plate}` } : null}
+        onClose={() => setLifecycle(null)}
+        onDone={fetchOrder}
+      />
+      <ReopenOrderDialog
+        target={lifecycle === "reopen" ? { service_order_id: data.service_order_id, label: `${carTitle(data.car)} ${data.car.plate}` } : null}
+        wasDone={data.status === "done"}
+        onClose={() => setLifecycle(null)}
+        onDone={fetchOrder}
+      />
       <AddTestSheet
         sectionId={addTestSectionId}
         carId={data.car.car_id}

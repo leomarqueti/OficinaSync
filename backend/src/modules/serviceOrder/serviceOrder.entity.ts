@@ -143,6 +143,17 @@ export class ServiceOrders {
   @Column({ type: 'datetime', nullable: true })
   completed_at: Date | null;
 
+  /** OS cancelada pelo escritório: quando, quem e por quê. Ao reabrir, os três voltam a null. */
+  @Column({ type: 'datetime', nullable: true })
+  cancelled_at: Date | null;
+
+  @Column({ type: 'nvarchar', length: 300, nullable: true })
+  cancel_reason: string | null;
+
+  @ManyToOne(() => Users, { nullable: true })
+  @JoinColumn({ name: 'cancelled_by_user_id' })
+  cancelledBy: Users | null;
+
   /** Anotações do escritório — NUNCA vão pra página pública nem pro laudo. */
   @Column({ type: 'nvarchar', length: 'max', nullable: true })
   internal_notes: string | null;

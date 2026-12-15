@@ -349,6 +349,21 @@ export function PublicServiceOrderPage() {
     );
   }
 
+  // OS cancelada pela oficina: o cliente não vê etapas nem fotos, só o aviso (o motivo é interno).
+  if (data.status === "cancelled") {
+    return (
+      <div className="dark flex min-h-screen items-center justify-center bg-background p-6">
+        <div className="max-w-md rounded-3xl border border-white/10 bg-white/[0.03] p-8 text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.3em] text-brand">{data.tenant.name}</p>
+          <h1 className="mt-4 text-xl font-semibold text-white">Este serviço foi cancelado</h1>
+          <p className="mt-3 text-sm leading-relaxed text-white/50">
+            Se tiver alguma dúvida, fale com a oficina.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const isDone = data.status === "done";
   const heroEase = [0.21, 0.47, 0.32, 0.98] as const;
   let chapterCount = 0;

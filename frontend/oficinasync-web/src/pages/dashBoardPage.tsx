@@ -10,6 +10,9 @@ import { useShellMode } from "@/components/shell/ModeContext";
 import { SimpleHome } from "@/components/simple/SimpleHome";
 import { isOfficeRole, useMe } from "@/lib/me";
 import { markTourDone, shouldShowTour, tourSteps } from "@/lib/tours";
+import { OfficeBoard } from "@/components/office/OfficeBoard";
+import { ReopenOrderDialog } from "@/components/office/OrderLifecycleDialogs";
+import { canReopenStatus } from "@/lib/orderLifecycle";
 
 type OpenServiceOrder = {
   service_order_id: number;
@@ -37,6 +40,8 @@ type OpenServiceOrder = {
   };
   client: { name: string; phone: string | null } | null;
   is_complete?: boolean;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
 };
 
 type Me = {
@@ -121,11 +126,13 @@ function OrderSkeleton() {
   return <div className="h-40 animate-pulse rounded-3xl border border-border bg-card" />;
 }
 
-type StatusFilter = "open" | "done" | "all";
+/** "now" = painel "Oficina agora" (só escritório); "open" fica pra tela simples do mecânico. */
+type StatusFilter = "now" | "open" | "done" | "cancelled" | "all";
 
 const statusFilters: { value: StatusFilter; label: string }[] = [
-  { value: "open", label: "Abertas" },
+  { value: "now", label: "Na oficina" },
   { value: "done", label: "Concluídas" },
+  { value: "cancelled", label: "Canceladas" },
   { value: "all", label: "Todas" },
 ];
 
@@ -144,8 +151,11 @@ export function DashboardPage() {
   }, [meForTour]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
+  const { mode } = useShellMode();
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => (mode === "simple" ? "open" : "now"));
   const [search, setSearch] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [reopenTarget, setReopenTarget] = useState<OpenServiceOrder | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -154,9 +164,12 @@ export function DashboardPage() {
         setError("");
 
         const [ordersResult, meResult] = await Promise.all([
-          apiFetch<OpenServiceOrder[]>(`/service_orders/orders?status=${statusFilter}`, {
-            silent: true,
-          }),
+          // "Na oficina" tem a própria busca (painel "Oficina agora")
+          statusFilter === "now"
+            ? Promise.resolve<OpenServiceOrder[]>([])
+            : apiFetch<OpenServiceOrder[]>(`/service_orders/orders?status=${statusFilter}`, {
+                silent: true,
+              }),
           apiFetch<Me>("/users/me", { silent: true }),
         ]);
 
@@ -172,10 +185,16 @@ export function DashboardPage() {
     };
 
     load();
-  }, [statusFilter]);
+  }, [statusFilter, reloadKey]);
 
   const metricLabel =
-    statusFilter === "done" ? "OS concluídas" : statusFilter === "all" ? "Total de OS" : "Ordens abertas";
+    statusFilter === "done"
+      ? "OS concluídas"
+      : statusFilter === "cancelled"
+        ? "OS canceladas"
+        : statusFilter === "all"
+          ? "Total de OS"
+          : "Ordens abertas";
 
   const metrics = useMemo(() => {
     const uniqueClients = new Set(orders.map((o) => o.client?.name).filter(Boolean)).size;
@@ -209,8 +228,6 @@ export function DashboardPage() {
       );
     });
   }, [orders, search]);
-
-  const { mode } = useShellMode();
 
   const tour = meForTour && (
     <GuidedTour
@@ -274,6 +291,7 @@ export function DashboardPage() {
               )}
             </div>
 
+            {statusFilter !== "now" && (
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
               {loading ? (
                 <>
@@ -311,17 +329,20 @@ export function DashboardPage() {
                 </>
               )}
             </div>
+            )}
 
             <div className="mt-6 rounded-3xl border border-border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-0">
                 <div>
-                  <h2 className="text-2xl font-semibold">Ordens de Serviço</h2>
+                  <h2 className="text-2xl font-semibold">{statusFilter === "now" ? "Oficina agora" : "Ordens de Serviço"}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Visualize e continue trabalhando nas OS
+                    {statusFilter === "now"
+                      ? "Cada carro, em que etapa está, com quem e o que falta. Atualiza sozinho."
+                      : "Todas as OS, para consultar ou reabrir"}
                   </p>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {statusFilters.map((filter) => (
                     <button
                       key={filter.value}
@@ -339,6 +360,12 @@ export function DashboardPage() {
                 </div>
               </div>
 
+              {statusFilter === "now" ? (
+                <div className="p-6">
+                  <OfficeBoard />
+                </div>
+              ) : (
+              <>
               <div className="px-6 pt-4">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -370,6 +397,8 @@ export function DashboardPage() {
                   <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
                     {statusFilter === "done"
                       ? "Nenhuma OS concluída ainda."
+                      : statusFilter === "cancelled"
+                        ? "Nenhuma OS cancelada."
                       : statusFilter === "all"
                         ? "Nenhuma ordem de serviço criada ainda."
                         : "Nenhuma ordem de serviço aberta — crie a primeira acima."}
@@ -459,7 +488,10 @@ export function DashboardPage() {
                               Esperando o mecânico abrir
                             </span>
                           )}
-                          {order.is_complete === false && !order.pre_open && (
+                          {order.status === "cancelled" && order.cancel_reason && (
+                            <p className="text-sm text-red-300">Motivo: {order.cancel_reason}</p>
+                          )}
+                          {order.is_complete === false && !order.pre_open && order.status !== "cancelled" && (
                             <span className="inline-flex w-fit items-center rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
                               Dados pendentes
                             </span>
@@ -488,9 +520,23 @@ export function DashboardPage() {
                                 navigate(`/os/${order.service_order_id}`);
                               }}
                             >
-                              Trabalhar nesta OS
+                              Abrir OS
                             </Button>
 
+                            {canReopenStatus(order.status) && (
+                              <Button
+                                variant="ghost"
+                                className="w-full"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setReopenTarget(order);
+                                }}
+                              >
+                                Reabrir OS
+                              </Button>
+                            )}
+
+                            {order.status !== "cancelled" && (
                             <Button
                               className="w-full bg-brand text-brand-foreground hover:bg-brand/90"
                               onClick={(e) => {
@@ -511,15 +557,29 @@ export function DashboardPage() {
                             >
                               Ver página do cliente
                             </Button>
+                            )}
                           </div>
                         </div>
                       </div>
                     </div>
                   ))}
               </div>
+              </>
+              )}
             </div>
           </div>
         </div>
+
+      <ReopenOrderDialog
+        target={
+          reopenTarget
+            ? { service_order_id: reopenTarget.service_order_id, label: `${carTitle(reopenTarget.car)} ${reopenTarget.car.plate}` }
+            : null
+        }
+        wasDone={reopenTarget?.status === "done"}
+        onClose={() => setReopenTarget(null)}
+        onDone={() => setReloadKey((k) => k + 1)}
+      />
 
       {tour}
     </>

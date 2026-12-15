@@ -28,6 +28,7 @@ import { InternalContextService } from './internal-context.service';
 import { OfficeSheetService } from './office-sheet.service';
 import { PartsService } from './parts.service';
 import { TeamService } from './team.service';
+import { OfficeBoardService } from './office-board.service';
 
 @Controller()
 @UseGuards(JwtAuthGuard)
@@ -37,11 +38,18 @@ export class InternalController {
     private readonly team: TeamService,
     private readonly partsService: PartsService,
     private readonly officeSheet: OfficeSheetService,
+    private readonly officeBoard: OfficeBoardService,
   ) {}
 
   @Get('users/team')
   listTeam(@Req() req: any) {
     return this.team.listTeam(req.user.sub);
+  }
+
+  /** "Oficina agora": todo carro na oficina com etapa, quem está, tempo e valor. Só escritório. */
+  @Get('office/board')
+  officeBoardOf(@Req() req: any) {
+    return this.officeBoard.build(req.user.sub);
   }
 
   @Get('service_orders/:id/internal')

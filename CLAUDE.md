@@ -572,6 +572,12 @@ Spec: `docs/superpowers/specs/2026-10-21-funcionario-sem-email-design.md`; plano
 - Frontend: `/lembretes` (abas Para lembrar / Adiados / Já lembrados / Não precisa; mensagem editável, "Abrir no WhatsApp", "Copiar", "Já mandei, marcar como lembrado") e `/lembretes/prazos` (modelos prontos: troca de óleo 6 meses/10.000 km, limpeza de bicos, velas, fluido de freio, higienização do ar, bateria). Item "Lembretes" no menu e cartão nas Configurações, só para o escritório. Lógica em `src/lib/reminders.ts` (teste em `ui-tests/unit/reminders.test.ts`; tela em `ui-tests/e2e/lembretes.spec.ts`).
 - Convive com as **recomendações extras** (itens que o cliente recusou, para lembrar na próxima visita): lá é "o que ficou para depois nesta OS"; aqui é "chamar o cliente de volta pelo prazo do serviço". Não se misturam.
 
+### "Oficina agora" + cancelar/reabrir OS (2026-12-15, branch `feat/oficina-agora`, sem merge)
+Pedido do Leonardo: o escritório precisa de controle total sem deixar de ser didático.
+- **Oficina agora** (início do escritório, filtro "Na oficina"): `GET /office/board` (só dono/recepção) devolve cada carro na oficina + os finalizados hoje, com etapa (mesma regra da TV do pátio: maior seção já aberta), quem está mexendo, há quanto tempo na oficina e na etapa, valor (peças acertadas + serviços), itens sem preço, e uma frase de quem é a vez (`next_step`). Parado mais de 1 dia na mesma etapa fica destacado. Regras em `internal/office-board.logic.ts` e `frontend/.../lib/officeBoard.ts`.
+- **Cancelar/reabrir OS**: `PATCH /service_orders/:id/cancel` (motivo obrigatório, 3 a 300 letras) e `PATCH /service_orders/:id/reopen`, só escritório. Cancelada: página do cliente mostra só "serviço cancelado" (motivo é interno); finalizar é recusado (409). Reabrir finalizada apaga `finished_at` (sai das comissões e lembretes até finalizar de novo). Migration `1797500000000-CancelServiceOrder` só adiciona colunas.
+- Quando a TV do pátio (PR #20) entrar, dá pra juntar as duas regras de etapa num arquivo só.
+
 ### Agentes por área (time de subagentes do projeto)
 
 Definições em `.claude/agents/` (carregam ao abrir a sessão; `/agents` lista). Cada um é dono de uma área e conhece as regras deste arquivo. Eles trabalham **sob demanda** (não ficam vigiando sozinhos); rotinas recorrentes precisam de uma tarefa agendada.

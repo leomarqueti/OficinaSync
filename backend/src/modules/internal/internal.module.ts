@@ -16,6 +16,7 @@ import { MinioModule } from '../minio/minio.module';
 import { OfficeSheetService } from './office-sheet.service';
 import { PartsService } from './parts.service';
 import { TeamService } from './team.service';
+import { OfficeBoardService } from './office-board.service';
 
 @Module({
   imports: [
@@ -33,7 +34,13 @@ import { TeamService } from './team.service';
     MediaModule,
   ],
   controllers: [InternalController, CommissionsController],
-  providers: [InternalContextService, TeamService, PartsService, OfficeSheetService],
+  providers: [
+    InternalContextService,
+    TeamService,
+    PartsService,
+    OfficeSheetService,
+    OfficeBoardService,
+  ],
   exports: [InternalContextService],
 })
 export class InternalModule {}
