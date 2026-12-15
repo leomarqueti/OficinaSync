@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Recomendações extras da OS ("relatório de cuidado do veículo"): só adiciona a tabela. */
-export class ServiceOrderRecommendations1792900000000 implements MigrationInterface {
-  name = 'ServiceOrderRecommendations1792900000000';
+export class ServiceOrderRecommendations1797400000000 implements MigrationInterface {
+  name = 'ServiceOrderRecommendations1797400000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
