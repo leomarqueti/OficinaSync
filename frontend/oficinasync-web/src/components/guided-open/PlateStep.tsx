@@ -1,9 +1,20 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { BigButton } from "@/components/kit";
 import { fieldClass } from "@/components/kit";
 import { apiFetch } from "@/lib/api";
-import { applyMatch, editPlate, normalizePlate, resolvePlateMatch, type PlateMatch } from "@/lib/guidedOpen";
+import {
+  applyMatch,
+  applyPreOrder,
+  editPlate,
+  normalizePlate,
+  resolvePlateMatch,
+  type OpenOrderMatch,
+  type PlateMatch,
+} from "@/lib/guidedOpen";
+import { splitOpenOrders, timeLabel } from "@/lib/preOpen";
+import { formatPhone, e164ToDigits } from "@/lib/validators";
 import { isValidPlate } from "@/lib/validators";
 import { cn } from "@/lib/utils";
 import type { StepProps } from "./types";
@@ -11,6 +22,43 @@ import type { StepProps } from "./types";
 function describe(m: PlateMatch): string {
   const car = [m.brand, m.model, m.year].filter(Boolean).join(" ") || "carro";
   return `${car}${m.color ? ` ${m.color.toLowerCase()}` : ""}`;
+}
+
+/** Pré-OS do escritório achada pela placa: um toque e o mecânico continua a MESMA OS. */
+function PreOrderCard({ order, onJoin }: { order: OpenOrderMatch; onJoin: () => void }) {
+  const car = [order.car.brand, order.car.model, order.car.year].filter(Boolean).join(" ") || "Carro";
+  return (
+    <div className="rounded-2xl border-2 border-brand/60 bg-brand/10 p-4" data-testid="pre-order-card">
+      <p className="text-sm font-bold uppercase tracking-wide text-brand">O escritório já anotou esse carro</p>
+      <p className="mt-2 text-lg font-semibold">
+        {car} · OS #{order.service_order_id}
+      </p>
+      <dl className="mt-2 flex flex-col gap-1 text-base text-white/85">
+        <div>
+          <dt className="inline text-white/60">Cliente: </dt>
+          <dd className="inline font-semibold">
+            {order.client ? order.client.name : "ainda sem nome"}
+            {order.client?.phone ? ` · ${formatPhone(e164ToDigits(order.client.phone))}` : ""}
+          </dd>
+        </div>
+        {order.client_complaint && (
+          <div>
+            <dt className="inline text-white/60">Pediu: </dt>
+            <dd className="inline font-semibold">{order.client_complaint}</dd>
+          </div>
+        )}
+        <div className="text-sm text-white/60">
+          Anotado por {order.opened_by.name.split(" ")[0]} {timeLabel(order.created_at)}
+        </div>
+      </dl>
+      <div className="mt-4">
+        <BigButton size="hero" onClick={onJoin}>
+          Continuar essa OS
+        </BigButton>
+      </div>
+      <p className="mt-2 text-center text-sm text-white/60">Falta só o KM e as fotos.</p>
+    </div>
+  );
 }
 
 /**
@@ -21,19 +69,30 @@ export function PlateStep({ state, onChange, onNext }: StepProps) {
   const reduced = useReducedMotion();
   const plate = normalizePlate(state.plate);
   const valid = isValidPlate(state.plate);
+  const navigate = useNavigate();
   const [matches, setMatches] = useState<PlateMatch[] | null>(null);
+  // OS ainda na oficina com essa placa (pré-OS do escritório ou OS já aberta)
+  const [openOrders, setOpenOrders] = useState<OpenOrderMatch[]>([]);
   // falha na busca NÃO vira "carro novo" (criaria carro repetido): pede pra tentar de novo
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setMatches(null);
+    setOpenOrders([]);
     setFailed(false);
     if (!valid) return;
     let alive = true;
     const handle = setTimeout(() => {
-      apiFetch<PlateMatch[]>(`/cars/by-plate/${plate}`, { silent: true })
-        .then((found) => alive && setMatches(found))
+      Promise.all([
+        apiFetch<PlateMatch[]>(`/cars/by-plate/${plate}`, { silent: true }),
+        apiFetch<OpenOrderMatch[]>(`/service_orders/open-by-plate/${plate}`, { silent: true }),
+      ])
+        .then(([found, orders]) => {
+          if (!alive) return;
+          setOpenOrders(orders);
+          setMatches(found);
+        })
         .catch(() => alive && setFailed(true));
     }, 400);
     return () => {
@@ -43,6 +102,13 @@ export function PlateStep({ state, onChange, onNext }: StepProps) {
   }, [plate, valid, attempt]);
 
   const result = matches ? resolvePlateMatch(matches) : null;
+  const { preOrder, active } = splitOpenOrders(openOrders);
+
+  const joinPreOrder = (order: OpenOrderMatch) => {
+    const plateMatch = matches?.find((m) => m.car_id === order.car.car_id) ?? null;
+    onChange(applyPreOrder(state, order, plateMatch));
+    onNext();
+  };
 
   const useCar = (m: PlateMatch, correcting: boolean) => {
     onChange({ ...applyMatch(state, m), correcting });
@@ -88,7 +154,20 @@ export function PlateStep({ state, onChange, onNext }: StepProps) {
         </div>
       )}
 
-      {result?.kind === "one" && (
+      {result && preOrder && <PreOrderCard order={preOrder} onJoin={() => joinPreOrder(preOrder)} />}
+
+      {result && !preOrder && active && (
+        <div className="flex flex-col gap-3 rounded-2xl border-l-4 border-warning bg-warning/10 p-4 text-warning" data-testid="active-order-card">
+          <p className="text-base font-semibold">
+            Esse carro já está aberto na OS #{active.service_order_id}
+            {` (${active.opened_by.name.split(" ")[0]}, ${timeLabel(active.created_at)})`}.
+          </p>
+          <BigButton onClick={() => navigate(`/os/${active.service_order_id}`)}>Ir pra OS #{active.service_order_id}</BigButton>
+          <p className="text-sm text-white/70">Se for outra visita, continue abaixo.</p>
+        </div>
+      )}
+
+      {!preOrder && result?.kind === "one" && (
         <div className="rounded-2xl border-2 border-brand/50 bg-brand/10 p-4">
           <p className="text-lg font-semibold">
             É o <b className="text-brand">{describe(result.match)}</b>
@@ -109,7 +188,7 @@ export function PlateStep({ state, onChange, onNext }: StepProps) {
         </div>
       )}
 
-      {result?.kind === "many" && (
+      {!preOrder && result?.kind === "many" && (
         <div className="flex flex-col gap-2">
           <p className="text-base font-semibold text-white/80">Essa placa aparece mais de uma vez. Qual é?</p>
           {result.matches.map((m) => (

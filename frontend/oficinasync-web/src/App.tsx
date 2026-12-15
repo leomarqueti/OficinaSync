@@ -15,8 +15,11 @@ const EmailSendPage = lazy(() => import('./pages/EmailSendPage').then((m) => ({ 
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })))
 const CommissionsPage = lazy(() => import('./pages/CommissionsPage').then((m) => ({ default: m.CommissionsPage })))
+const RemindersPage = lazy(() => import('./pages/RemindersPage').then((m) => ({ default: m.RemindersPage })))
+const ReminderRulesPage = lazy(() => import('./pages/ReminderRulesPage').then((m) => ({ default: m.ReminderRulesPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const TeamPage = lazy(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })))
+const PreOpenPage = lazy(() => import('./pages/PreOpenPage').then((m) => ({ default: m.PreOpenPage })))
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })))
 const ClientsPage = lazy(() => import('./pages/ClientsPage').then((m) => ({ default: m.ClientsPage })))
 const CarsPage = lazy(() => import('./pages/CarsPage').then((m) => ({ default: m.CarsPage })))
@@ -73,6 +76,22 @@ function App() {
             }
           />
           <Route
+            path="/lembretes"
+            element={
+              <AppShell>
+                <RemindersPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/lembretes/prazos"
+            element={
+              <AppShell>
+                <ReminderRulesPage />
+              </AppShell>
+            }
+          />
+          <Route
             path="/configuracoes"
             element={
               <AppShell>
@@ -121,6 +140,14 @@ function App() {
             }
           />
           <Route path="/os-client-create" element={<GuidedOpenPage />} />
+          <Route
+            path="/anotar-carro"
+            element={
+              <AppShell>
+                <PreOpenPage />
+              </AppShell>
+            }
+          />
           <Route path="/servico/:token" element={<PublicServiceOrderPage />} />
 
           <Route

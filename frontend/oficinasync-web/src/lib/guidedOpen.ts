@@ -19,6 +19,30 @@ export type PlateMatch = {
   owner: { client_id: number; name: string } | null;
 };
 
+/** Resposta de GET /service_orders/open-by-plate/:plate (OS ainda na oficina com essa placa). */
+export type OpenOrderMatch = {
+  service_order_id: number;
+  /** true = anotação do escritório esperando o mecânico completar (KM + fotos) */
+  pre_open: boolean;
+  status: string;
+  created_at: string;
+  client_complaint: string | null;
+  mileage_in: number | null;
+  has_checkin: boolean;
+  opened_by: { user_id: number; name: string; role: string };
+  client: { client_id: number; name: string; phone: string | null } | null;
+  car: {
+    car_id: number;
+    plate: string;
+    brand: string | null;
+    model: string | null;
+    year: number | null;
+    fuel_type: string | null;
+    color: string | null;
+    chassis: string | null;
+  };
+};
+
 export type GuidedClient = { client_id: number | null; name: string; phone: string; cpf: string; email: string; address: string };
 
 export type GuidedState = {
@@ -27,6 +51,8 @@ export type GuidedState = {
   match: PlateMatch | null;
   /** "Não, é outro carro": a placa existe, mas o cadastro está errado — abre as telas pra corrigir */
   correcting: boolean;
+  /** pré-OS do escritório que esta abertura completa (em vez de criar outra OS) */
+  preOrder?: OpenOrderMatch | null;
   brand: string;
   model: string;
   year: string;
@@ -61,6 +87,7 @@ export function emptyGuidedState(): GuidedState {
     plate: "",
     match: null,
     correcting: false,
+    preOrder: null,
     brand: "",
     model: "",
     year: "",
@@ -101,6 +128,7 @@ export function editPlate(state: GuidedState, plate: string): GuidedState {
     plate,
     match: null,
     correcting: false,
+    preOrder: null,
     ...(clientFromOwner ? { client: { ...emptyGuidedState().client }, clientPresent: null } : {}),
   };
 }
@@ -124,11 +152,36 @@ export function applyMatch(state: GuidedState, match: PlateMatch): GuidedState {
   };
 }
 
+/**
+ * Junta a pré-OS do escritório: o carro vira o reconhecido, o pedido do balcão já entra como
+ * defeito (o mecânico completa) e o cliente anotado vale — a tela do cliente nem aparece.
+ * `plateMatch` (da busca por placa) traz o último KM; sem ele, monta o carro pela própria OS.
+ */
+export function applyPreOrder(state: GuidedState, order: OpenOrderMatch, plateMatch?: PlateMatch | null): GuidedState {
+  const match: PlateMatch =
+    plateMatch && plateMatch.car_id === order.car.car_id
+      ? plateMatch
+      : { ...order.car, last_mileage: null, owner: null };
+  const withCar = applyMatch({ ...state, client: emptyGuidedState().client }, { ...match, owner: null });
+  return {
+    ...withCar,
+    preOrder: order,
+    defect: order.client_complaint?.trim() || state.defect,
+    clientPresent: order.client ? null : state.clientPresent,
+    client: order.client
+      ? { ...emptyGuidedState().client, client_id: order.client.client_id, name: order.client.name, phone: order.client.phone ?? "" }
+      : withCar.client,
+  };
+}
+
 /** Ordem fixa; carro reconhecido pula o que o cadastro já tem (o KM de hoje sempre é perguntado). */
 export function stepsFor(state: GuidedState): StepId[] {
   const m = state.match;
-  if (!m || state.correcting) return [...STEP_ORDER];
-  return STEP_ORDER.filter((step) => {
+  // pré-OS com cliente anotado pelo escritório: não pergunta o cliente de novo
+  const skipClient = !!state.preOrder?.client;
+  const base = skipClient ? STEP_ORDER.filter((step) => step !== "client") : STEP_ORDER;
+  if (!m || state.correcting) return [...base];
+  return base.filter((step) => {
     if (step === "brand") return !m.brand;
     if (step === "model") return !m.model;
     if (step === "year") return m.year == null;

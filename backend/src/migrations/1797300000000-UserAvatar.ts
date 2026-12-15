@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /** Foto do funcionário: rosto redondo de quem está trabalhando em cada OS. Só colunas novas e opcionais. */
-export class UserAvatar1797250000000 implements MigrationInterface {
-    name = 'UserAvatar1797250000000'
+export class UserAvatar1797300000000 implements MigrationInterface {
+    name = 'UserAvatar1797300000000'
 
     public async up(queryRunner: QueryRunner): Promise<void> {
         await queryRunner.query(`ALTER TABLE "users" ADD "avatar_object_name" varchar(255) NULL`);

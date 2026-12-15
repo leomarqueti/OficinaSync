@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { Cars } from '../cars/cars.entity';
 import { Clients } from '../clients/clients.entity';
 import { CompleteDataDto } from './dto/complete-data.dto';
@@ -27,9 +27,42 @@ import { Status } from './status.enum';
 import { orderClient } from './order-client';
 import { computeMissingData, isComplete } from './missing-data';
 import { SectionType } from '../sections/typeSection.enum';
+import { Users } from '../users/users.entity';
+import { isOffice } from '../internal/internal-access';
+import {
+  CompleteOpeningDto,
+  PreOpenServiceOrderDto,
+} from './dto/pre-open-serviceOrder.dto';
+import { isValidPlate, normalizePlate } from './plate';
 
 // Mesmo label usado em OsCreateWizardPage.tsx pra foto fixa de entrada "front".
 const FRONT_PHOTO_LABEL = 'Frente do veículo';
+
+// OS que ainda está na oficina (conta pra "esse carro já tem OS aberta").
+const ACTIVE_STATUSES = [Status.OPEN, Status.IN_PROGRESS];
+
+/** OS aberta achada pela placa — o que o mecânico e o escritório veem pra juntar as partes. */
+export type OpenOrderMatch = {
+  service_order_id: number;
+  pre_open: boolean;
+  status: Status;
+  created_at: Date;
+  client_complaint: string | null;
+  mileage_in: number | null;
+  has_checkin: boolean;
+  opened_by: { user_id: number; name: string; role: string };
+  client: { client_id: number; name: string; phone: string | null } | null;
+  car: {
+    car_id: number;
+    plate: string;
+    brand: string | null;
+    model: string | null;
+    year: number | null;
+    fuel_type: string | null;
+    color: string | null;
+    chassis: string | null;
+  };
+};
 
 @Injectable()
 export class ServiceOrdersService {
@@ -60,6 +93,21 @@ export class ServiceOrdersService {
       throw new ForbiddenException(
         'Esse veículo não pertence ao tenant do usuário.',
       );
+    }
+
+    // o escritório já anotou esse carro: a abertura continua NAQUELA OS (nada de OS repetida)
+    const waiting = await this.serviceOrdersRepository.findOne({
+      where: {
+        car: { car_id: car.car_id },
+        pre_open: true,
+        status: In(ACTIVE_STATUSES),
+      },
+    });
+    if (waiting) {
+      throw new ConflictException({
+        message: `O escritório já anotou esse carro na OS #${waiting.service_order_id}. Continue por ela.`,
+        pre_order_id: waiting.service_order_id,
+      });
     }
 
     serviceOrder.tenant = user.tenant;
@@ -102,6 +150,7 @@ export class ServiceOrdersService {
       relations: {
         tenant: true,
         user: true,
+        completedBy: true,
         client: true,
         car: {
           client: true,
@@ -163,6 +212,22 @@ export class ServiceOrdersService {
         name: serviceOrder.user.name,
         email: serviceOrder.user.email,
       },
+
+      // pré-OS: o escritório anotou e o mecânico ainda não completou a abertura (KM + fotos)
+      pre_open: serviceOrder.pre_open,
+      opened_by: {
+        user_id: serviceOrder.user.user_id,
+        name: serviceOrder.user.name,
+        role: serviceOrder.user.role,
+      },
+      completed_by: serviceOrder.completedBy
+        ? {
+            user_id: serviceOrder.completedBy.user_id,
+            name: serviceOrder.completedBy.name,
+            role: serviceOrder.completedBy.role,
+          }
+        : null,
+      completed_at: serviceOrder.completed_at,
 
       car: {
         car_id: serviceOrder.car.car_id,
@@ -322,6 +387,7 @@ export class ServiceOrdersService {
       .leftJoinAndSelect('so.car', 'car')
       .leftJoinAndSelect('car.client', 'carClient')
       .leftJoinAndSelect('so.client', 'client')
+      .leftJoinAndSelect('so.user', 'opener')
       .leftJoinAndSelect(
         'so.sections',
         'section',
@@ -367,6 +433,8 @@ export class ServiceOrdersService {
         public_url: `${frontendUrl}/servico/${serviceOrder.public_token}`,
         mileage_in: serviceOrder.mileage_in ?? serviceOrder.car.mileage_in,
         photo_url: photoUrls[index],
+        pre_open: serviceOrder.pre_open,
+        opened_by: { name: serviceOrder.user.name, role: serviceOrder.user.role },
         tenant: {
           name: serviceOrder.tenant.name,
         },
@@ -518,11 +586,31 @@ export class ServiceOrdersService {
       if (!car.client && client) car.client = client;
       await carRepo.save(car);
 
-      if (client) {
-        await manager.getRepository(ServiceOrders).update(
-          { service_order_id: order.service_order_id },
-          { client: { client_id: client.client_id } },
-        );
+      const changes: Partial<ServiceOrders> = {};
+      if (client) changes.client = { client_id: client.client_id } as Clients;
+
+      // pedido feito no escritório depois que o mecânico abriu: soma no fim do relato
+      const extra = dto.client_request?.trim();
+      if (extra) {
+        changes.client_complaint = order.client_complaint?.trim()
+          ? `${order.client_complaint.trim()}\n\nPedido no escritório: ${extra}`
+          : extra;
+      }
+
+      // quem completou a OS que outra pessoa abriu (fica registrado uma vez só)
+      if (
+        (client || extra) &&
+        !order.completedBy &&
+        order.user.user_id !== user.user_id
+      ) {
+        changes.completedBy = { user_id: user.user_id } as Users;
+        changes.completed_at = new Date();
+      }
+
+      if (Object.keys(changes).length > 0) {
+        await manager
+          .getRepository(ServiceOrders)
+          .update({ service_order_id: order.service_order_id }, changes);
       }
     });
 
@@ -534,6 +622,272 @@ export class ServiceOrdersService {
       missing_data: missing,
       is_complete: isComplete(missing),
     };
+  }
+
+  /**
+   * OS ainda na oficina com essa placa (mesma oficina): a pré-OS do escritório pro mecânico
+   * juntar, ou a OS que o mecânico abriu pro escritório completar. Placa inválida → [].
+   */
+  async findOpenByPlate(
+    rawPlate: string,
+    userId: number,
+  ): Promise<OpenOrderMatch[]> {
+    const user = await this.usersService.findById(userId);
+    if (!user.tenant) {
+      throw new UnauthorizedException();
+    }
+
+    const plate = normalizePlate(rawPlate);
+    if (!isValidPlate(plate)) return [];
+
+    const orders = await this.serviceOrdersRepository
+      .createQueryBuilder('so')
+      .innerJoinAndSelect('so.car', 'car')
+      .leftJoinAndSelect('car.client', 'carClient')
+      .leftJoinAndSelect('so.client', 'client')
+      .innerJoinAndSelect('so.user', 'opener')
+      .leftJoinAndSelect(
+        'so.sections',
+        'section',
+        'section.type = :checkinType',
+        { checkinType: SectionType.CHECKIN },
+      )
+      .where('so.tenant_id = :tenantId', { tenantId: user.tenant.id })
+      .andWhere('so.status IN (:...statuses)', { statuses: ACTIVE_STATUSES })
+      .andWhere("UPPER(REPLACE(car.plate, '-', '')) = :plate", { plate })
+      .orderBy('so.pre_open', 'DESC')
+      .addOrderBy('so.created_at', 'DESC')
+      .getMany();
+
+    return orders.map((order) => {
+      const client = orderClient(order);
+      return {
+        service_order_id: order.service_order_id,
+        pre_open: order.pre_open,
+        status: order.status,
+        created_at: order.created_at,
+        client_complaint: order.client_complaint,
+        mileage_in: order.mileage_in,
+        has_checkin: (order.sections ?? []).length > 0,
+        opened_by: {
+          user_id: order.user.user_id,
+          name: order.user.name,
+          role: order.user.role,
+        },
+        client: client
+          ? { client_id: client.client_id, name: client.name, phone: client.phone }
+          : null,
+        car: {
+          car_id: order.car.car_id,
+          plate: order.car.plate,
+          brand: order.car.brand,
+          model: order.car.model,
+          year: order.car.year,
+          fuel_type: order.car.fuel_type,
+          color: order.car.color,
+          chassis: order.car.chassis,
+        },
+      };
+    });
+  }
+
+  /**
+   * Escritório anota o carro: placa (obrigatória) + cliente + o que ele pediu. Cria o carro pela
+   * placa se ainda não existir. Recusa (409 com a OS) se o carro já tem OS na oficina — aí a tela
+   * oferece juntar com ela.
+   */
+  async preOpen(dto: PreOpenServiceOrderDto, userId: number) {
+    const user = await this.usersService.findById(userId);
+    if (!user.tenant) {
+      throw new UnauthorizedException();
+    }
+    if (!isOffice(user.role)) {
+      throw new ForbiddenException(
+        'Só o escritório anota carro. O mecânico abre a OS pela placa.',
+      );
+    }
+
+    const plate = normalizePlate(dto.plate);
+    if (!isValidPlate(plate)) {
+      throw new BadRequestException('Placa inválida.');
+    }
+    if (dto.client_id != null && dto.client_name) {
+      throw new BadRequestException(
+        'Envie client_id (cliente já cadastrado) OU client_name (cliente novo), não os dois.',
+      );
+    }
+
+    const tenant = user.tenant;
+
+    const orderId = await this.dataSource.transaction(async (manager) => {
+      const carRepo = manager.getRepository(Cars);
+      const clientRepo = manager.getRepository(Clients);
+      const orderRepo = manager.getRepository(ServiceOrders);
+
+      let car: Cars | null;
+      if (dto.car_id != null) {
+        car = await carRepo.findOne({
+          where: { car_id: dto.car_id },
+          relations: { tenant: true, client: true },
+        });
+        if (!car) throw new NotFoundException('Carro não encontrado!');
+        if (car.tenant.id !== tenant.id) {
+          throw new ForbiddenException(
+            'Esse veículo não pertence ao tenant do usuário.',
+          );
+        }
+        if (normalizePlate(car.plate) !== plate) {
+          throw new BadRequestException('A placa não é a desse carro.');
+        }
+      } else {
+        const found = await carRepo
+          .createQueryBuilder('car')
+          .leftJoinAndSelect('car.client', 'client')
+          .leftJoinAndSelect('car.tenant', 'tenant')
+          .where('car.tenant_id = :tenantId', { tenantId: tenant.id })
+          .andWhere("UPPER(REPLACE(car.plate, '-', '')) = :plate", { plate })
+          .getMany();
+        if (found.length > 1) {
+          throw new ConflictException({
+            message: 'Essa placa aparece em mais de um carro. Escolha qual.',
+            cars: found.map((c) => c.car_id),
+          });
+        }
+        car = found[0] ?? null;
+      }
+
+      if (!car) {
+        car = carRepo.create({ plate, tenant, client: null });
+      }
+      if (!car.model && dto.model?.trim()) car.model = dto.model.trim();
+
+      if (car.car_id) {
+        const active = await orderRepo.findOne({
+          where: { car: { car_id: car.car_id }, status: In(ACTIVE_STATUSES) },
+          order: { created_at: 'DESC' },
+        });
+        if (active) {
+          throw new ConflictException({
+            message: active.pre_open
+              ? `Esse carro já foi anotado na OS #${active.service_order_id}.`
+              : `O mecânico já abriu a OS #${active.service_order_id} desse carro. Junte o cliente nela.`,
+            open_order: {
+              service_order_id: active.service_order_id,
+              pre_open: active.pre_open,
+            },
+          });
+        }
+      }
+
+      let client: Clients | null = null;
+      if (dto.client_id != null) {
+        client = await clientRepo.findOne({
+          where: { client_id: dto.client_id },
+          relations: { tenant: true },
+        });
+        if (!client) throw new NotFoundException('Cliente não encontrado!');
+        if (client.tenant.id !== tenant.id) {
+          throw new ForbiddenException(
+            'Esse cliente não pertence ao tenant do usuário.',
+          );
+        }
+      } else if (dto.client_name?.trim()) {
+        client = await clientRepo.save(
+          clientRepo.create({
+            name: dto.client_name.trim(),
+            phone: dto.client_phone ?? null,
+            tenant,
+          }),
+        );
+      } else {
+        client = car.client ?? null;
+      }
+
+      // carro sem dono ganha esse cliente (não reescreve o dono de quem já tem)
+      if (!car.client && client) car.client = client;
+      car = await carRepo.save(car);
+
+      const order = orderRepo.create({
+        tenant,
+        user,
+        car,
+        client,
+        public_token: randomBytes(32).toString('hex'),
+        client_complaint: dto.client_request?.trim() || null,
+        mileage_in: null,
+        pre_open: true,
+      });
+      const saved = await orderRepo.save(order);
+      return saved.service_order_id;
+    });
+
+    return { service_order_id: orderId, pre_open: true };
+  }
+
+  /**
+   * O mecânico junta a pré-OS: grava o relato final e o KM de hoje e tira a marca de pré-OS.
+   * Fotos e etapas seguem pelas rotas de sempre. Repetir (internet caiu na resposta) não quebra.
+   */
+  async completeOpening(
+    orderId: number,
+    dto: CompleteOpeningDto,
+    userId: number,
+  ) {
+    const user = await this.usersService.findById(userId);
+    const order = await this.findEntityById(orderId);
+
+    if (!user.tenant || order.tenant.id !== user.tenant.id) {
+      throw new ForbiddenException(
+        'Essa ordem de serviço não pertence ao tenant do usuário.',
+      );
+    }
+
+    if (!order.pre_open) {
+      if (order.completedBy?.user_id === user.user_id) {
+        return { service_order_id: order.service_order_id, pre_open: false };
+      }
+      throw new ConflictException(
+        'Essa OS já foi aberta por completo. Abra ela pela lista.',
+      );
+    }
+
+    let client: Clients | null = null;
+    if (dto.client_id != null) {
+      client = await this.dataSource.getRepository(Clients).findOne({
+        where: { client_id: dto.client_id },
+        relations: { tenant: true },
+      });
+      if (!client) throw new NotFoundException('Cliente não encontrado!');
+      if (client.tenant.id !== user.tenant.id) {
+        throw new ForbiddenException(
+          'Esse cliente não pertence ao tenant do usuário.',
+        );
+      }
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(ServiceOrders).update(
+        { service_order_id: order.service_order_id },
+        {
+          client_complaint: dto.client_complaint.trim(),
+          mileage_in: dto.mileage_in,
+          pre_open: false,
+          completedBy: { user_id: user.user_id } as Users,
+          completed_at: new Date(),
+          ...(client ? { client: { client_id: client.client_id } as Clients } : {}),
+        },
+      );
+      if (client && !order.car.client) {
+        await manager
+          .getRepository(Cars)
+          .update(
+            { car_id: order.car.car_id },
+            { client: { client_id: client.client_id } as Clients },
+          );
+      }
+    });
+
+    return { service_order_id: order.service_order_id, pre_open: false };
   }
 
   async finish(
@@ -548,6 +902,14 @@ export class ServiceOrdersService {
       throw new ForbiddenException(
         'Essa ordem de serviço não pertence ao tenant do usuário.',
       );
+    }
+
+    if (order.pre_open) {
+      throw new ConflictException({
+        message:
+          'Essa OS ainda é só a anotação do escritório. Falta o mecânico completar a abertura (KM e fotos).',
+        pre_open: true,
+      });
     }
 
     const missing = computeMissingData(order.car, orderClient(order));

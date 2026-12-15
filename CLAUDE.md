@@ -74,6 +74,12 @@ Dono do projeto: Leonardo (mecânico há 11 anos, formado em ADS). Objetivo atua
    - `GET /service_orders/public/:token` (rota pública, sem JWT) retorna só sections publicadas com presigned URLs do MinIO
 6. **Finalizar OS:**
    - `PATCH /service_orders/:id/finish` seta `status: done` e `finished_at: new Date()`
+7. **Pré-OS (escritório anota, mecânico completa pela placa — e o inverso):**
+   - Escritório (owner/receptionist) em `/anotar-carro`: `POST /service_orders/pre-open` com placa obrigatória e cliente/telefone/modelo/pedido opcionais → OS com `pre_open = true`, sem KM. Mecânico não pode (403).
+   - `GET /service_orders/open-by-plate/:plate` (placa antiga ou Mercosul, qualquer caixa, com ou sem traço) lista as OS abertas do carro na oficina, pré-OS primeiro.
+   - Mecânico digita a placa na abertura guiada → cartão "Continuar essa OS" → `PATCH /service_orders/:id/complete-opening` (relato + KM) na MESMA OS, depois check-in com fotos. Grava `completed_by_user_id`/`completed_at`.
+   - Inverso: o escritório digita a placa de um carro que o mecânico já abriu → junta com `PATCH /:id/complete-data` (cliente se faltar, `client_request` soma "Pedido no escritório: …" ao relato, nunca renomeia cliente que já está na OS).
+   - Proteções: `POST /service_orders` recusa (409) carro com pré-OS aberta; pré-OS repetida dá 409; pré-OS não finaliza (409). Migration `1792800000000-PreOpenServiceOrder`.
 
 ## Módulos e serviços do backend
 
@@ -568,6 +574,14 @@ Pedido do Leonardo: o escritório ver de relance quem está trabalhando em cada 
 - **Front:** `components/kit/Avatar.tsx` (`Avatar` com fallback de iniciais, `AvatarStack` sobreposto com "+N"), `components/team/AvatarPicker.tsx` (toca no rosto → câmera/arquivo, reduz pra 512px no aparelho). Telas: Configurações ("Sua foto"), Equipe (rosto de cada funcionário, o dono troca), cards do painel (só escritório), topo da OS (toca e abre Peças e equipe), `OsOfficePage` e `TeamSection`.
 - Testes: `users/avatar.spec.ts`, `internal/crew-ids.spec.ts`, `test/team-avatar.e2e-spec.ts`, `ui-tests/unit/avatar.test.ts`.
 
+### Lembretes de serviço por tempo ou KM (2026-12-14, branch `feat/lembretes-de-servico`, sem merge)
+- Pedido do Leonardo: "troca de óleo, 6 meses, então mais ou menos tantos km, e aí vai aparecer lá para o escritório (...) o escritório manda uma mensagem pro cliente". **Nada é enviado sozinho**: o sistema só monta a lista e a mensagem; o escritório abre o WhatsApp (`wa.me`) e aperta enviar.
+- Backend: `backend/src/modules/reminders/` (`RemindersModule`). Tabelas `service_reminder_rules` (prazo por serviço: nome, palavras, meses e/ou km, mensagem própria opcional, ativo) e `service_reminder_states` (lembrado / adiado até data / não precisa, por regra + OS; sem linha = em aberto). Migration `1797269096761-ServiceReminders`.
+- Rotas (só escritório, dono e recepção, porque mostra telefone de cliente; mecânico leva 403): `GET/POST /reminder-rules`, `PATCH/DELETE /reminder-rules/:id`, `GET /reminders`, `PUT /reminders/state` (`status: reminded|snoozed|done|open`).
+- Regras de cálculo (lógica pura em `reminder-logic.ts`, com testes): um serviço "conta" quando a descrição de um serviço ou de uma peça usada (`used_quantity` nulo ou > 0) de uma OS **concluída** tem todas as palavras de algum termo (qualquer ordem, prefixo, sem acento/maiúscula). Vale a visita mais recente que bate. Vence o que vier primeiro: tempo ou KM. KM de hoje estimado pela média do carro entre leituras (`mileage_in` das OS + KM do cadastro, precisa de ≥ 20 dias e ≤ 600 km/dia); sem histórico, 1.000 km/mês. Aparece 30 dias antes de vencer. Contato = cliente da visita mais recente. Carro na oficina agora vem marcado (`in_shop_order_id`).
+- Frontend: `/lembretes` (abas Para lembrar / Adiados / Já lembrados / Não precisa; mensagem editável, "Abrir no WhatsApp", "Copiar", "Já mandei, marcar como lembrado") e `/lembretes/prazos` (modelos prontos: troca de óleo 6 meses/10.000 km, limpeza de bicos, velas, fluido de freio, higienização do ar, bateria). Item "Lembretes" no menu e cartão nas Configurações, só para o escritório. Lógica em `src/lib/reminders.ts` (teste em `ui-tests/unit/reminders.test.ts`; tela em `ui-tests/e2e/lembretes.spec.ts`).
+- Convive com as **recomendações extras** (itens que o cliente recusou, para lembrar na próxima visita): lá é "o que ficou para depois nesta OS"; aqui é "chamar o cliente de volta pelo prazo do serviço". Não se misturam.
+
 ### Agentes por área (time de subagentes do projeto)
 
 Definições em `.claude/agents/` (carregam ao abrir a sessão; `/agents` lista). Cada um é dono de uma área e conhece as regras deste arquivo. Eles trabalham **sob demanda** (não ficam vigiando sozinhos); rotinas recorrentes precisam de uma tarefa agendada.
@@ -653,7 +667,7 @@ O schema agora é versionado por **migrations**, não mais sincronizado automati
 
 ### Ideias guardadas (decisão consciente de adiar, não descartar)
 
-- **Orçamento digital com aprovação na página do cliente** — recomendação estratégica nº 1 da pesquisa de mercado de julho/2026 (mercado DVI americano: ticket médio +15–30%, aprovação +70% quando a foto acompanha o preço). Desenho: itens de orçamento (peça + mão de obra + valor) linkados à foto/teste que os justifica; botões Aprovar/Recusar por item na página pública com registro de data/hora; `achado_adicional` evolui de informativo pra oportunidade de venda; laudo PDF vira também fatura. Complementos: botões wa.me (WhatsApp sem API oficial), lembretes de revisão por KM/tempo, retorno de itens recusados. Leonardo pediu pra guardar pra depois.
+- **Orçamento digital com aprovação na página do cliente** — recomendação estratégica nº 1 da pesquisa de mercado de julho/2026 (mercado DVI americano: ticket médio +15–30%, aprovação +70% quando a foto acompanha o preço). Desenho: itens de orçamento (peça + mão de obra + valor) linkados à foto/teste que os justifica; botões Aprovar/Recusar por item na página pública com registro de data/hora; `achado_adicional` evolui de informativo pra oportunidade de venda; laudo PDF vira também fatura. Complementos: botões wa.me (WhatsApp sem API oficial), lembretes de revisão por KM/tempo (feito em `feat/lembretes-de-servico`), retorno de itens recusados. Leonardo pediu pra guardar pra depois.
 - **Scanner OBD próprio (visão do plano Pro)** — dongle ESP32+ELM327 da OficinaSync incluso no plano Pro. Em fases: (1) DTCs + temperatura coletados na abertura da OS (firmware parcial já existe: `/data`, `/snapshot.json`, `/dtc`); (2) teste de bateria automático via comando ATRV do ELM327 (amostrar tensão em repouso → partida → carga, preenchendo o BateriaForm sozinho); (3) **teste de rodagem georreferenciado** — celular conectado no AP WiFi do ESP32, grava GPS (funciona sem internet) + parâmetros a cada 1s em IndexedDB, sobe tudo ao voltar pra oficina; mapa com Leaflet/OpenStreetMap traçando a rota com pinos onde DTC apareceu ou parâmetro saiu da faixa. Nenhum concorrente BR tem hardware próprio.
 
 ## Decisões arquiteturais em aberto

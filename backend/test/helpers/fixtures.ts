@@ -32,7 +32,7 @@ export function generateCpf(): string {
   return [...base, d1, d2].join('');
 }
 
-function randomPlate(): string {
+export function randomPlate(): string {
   const letter = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
   const digit = () => String(Math.floor(Math.random() * 10));
   return `${letter()}${letter()}${letter()}${digit()}${letter()}${digit()}${digit()}`;

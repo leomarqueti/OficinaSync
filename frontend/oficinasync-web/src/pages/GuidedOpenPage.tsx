@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrandStep, ModelStep, YearStep } from "@/components/guided-open/ChoiceSteps";
 import { ClientStep } from "@/components/guided-open/ClientStep";
@@ -13,8 +13,10 @@ import { celebrate } from "@/components/motion/celebration";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
+  editPlate,
   emptyGuidedState,
   missingFor,
+  normalizePlate,
   PHOTO_SIDES,
   stepsFor,
   type GuidedState,
@@ -51,11 +53,19 @@ function safeStorage(): Storage | undefined {
 export function GuidedOpenPage() {
   useDarkTheme();
   const navigate = useNavigate();
+  // ?placa=ABC1D23: veio do cartão "o escritório anotou" — começa com a placa digitada e já acha a pré-OS
+  const [searchParams] = useSearchParams();
+  const plateParam = normalizePlate(searchParams.get("placa") ?? "");
   const [draft] = useState(() => {
     const storage = safeStorage();
-    return storage ? loadGuidedDraft(storage) : null;
+    const saved = storage ? loadGuidedDraft(storage) : null;
+    // rascunho de OUTRO carro não atrapalha quem veio pela placa
+    if (plateParam && saved && normalizePlate(saved.state.plate) !== plateParam) return null;
+    return saved;
   });
-  const [state, setState] = useState<GuidedState>(() => draft?.state ?? emptyGuidedState());
+  const [state, setState] = useState<GuidedState>(
+    () => draft?.state ?? (plateParam ? editPlate(emptyGuidedState(), plateParam) : emptyGuidedState()),
+  );
   // fotos não ficam no rascunho: quem já tinha passado delas volta pra tela das fotos
   const [stepId, setStepId] = useState<StepId>(() => (draft?.step === "review" ? "photos" : draft?.step ?? "plate"));
   const [files, setFiles] = useState<GuidedFiles>(emptyGuidedFiles);
@@ -154,7 +164,7 @@ export function GuidedOpenPage() {
       const storage = safeStorage();
       if (storage) clearOsDraft(storage);
       void clearPhotos();
-      celebrate("OS aberta");
+      celebrate(state.preOrder ? "OS completa" : "OS aberta");
       navigate(`/os/${orderId}`);
     } catch (err) {
       // CPF de outro cliente: oferece o cadastro existente (os outros erros o apiFetch já mostrou)

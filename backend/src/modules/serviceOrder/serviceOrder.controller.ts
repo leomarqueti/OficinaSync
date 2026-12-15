@@ -18,6 +18,10 @@ import { ServiceOrdersService } from './serviceOrder.service';
 import { CreateServiceOrderDto } from './dto/create-serviceOrder-dto';
 import { FinishServiceOrderDto } from './dto/finish-serviceOrder-dto';
 import { CompleteDataDto } from './dto/complete-data.dto';
+import {
+  CompleteOpeningDto,
+  PreOpenServiceOrderDto,
+} from './dto/pre-open-serviceOrder.dto';
 import { JwtAuthGuard } from '../AuthModule/jwt-auth.guard';
 import { ResponseServiceOrderDto } from './dto/response-serviceOrder-dto';
 import { plainToInstance } from 'class-transformer';
@@ -40,6 +44,22 @@ export class ServiceOrdersController {
       userId,
     );
     return plainToInstance(ResponseServiceOrderDto, serviceOrder);
+  }
+
+  /** Escritório anota o carro (placa + cliente + pedido); o mecânico completa pela placa. */
+  @Post('pre-open')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async preOpen(@Body() dto: PreOpenServiceOrderDto, @Req() req: any) {
+    return this.serviceOrdersService.preOpen(dto, req.user.sub);
+  }
+
+  /** OS ainda na oficina com essa placa — pra juntar as partes em vez de abrir outra. */
+  @Get('open-by-plate/:plate')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async findOpenByPlate(@Param('plate') plate: string, @Req() req: any) {
+    return this.serviceOrdersService.findOpenByPlate(plate, req.user.sub);
   }
 
   @Get('public/:token')
@@ -89,6 +109,17 @@ export class ServiceOrdersController {
     const userId = req.user.sub;
 
     return this.serviceOrdersService.completeData(id, completeDataDto, userId);
+  }
+
+  @Patch('/:id/complete-opening')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async completeOpening(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CompleteOpeningDto,
+  ) {
+    return this.serviceOrdersService.completeOpening(id, dto, req.user.sub);
   }
 
   @Patch('/:id/finish')

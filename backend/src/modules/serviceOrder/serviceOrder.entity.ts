@@ -128,6 +128,21 @@ export class ServiceOrders {
   @JoinColumn({ name: 'responsible_user_id' })
   responsible: Users | null;
 
+  /**
+   * Pré-OS: o escritório anotou o carro (placa + cliente + pedido) e o mecânico ainda não
+   * completou a abertura (KM e fotos de entrada). Quem digitar a mesma placa recebe a OS pronta.
+   */
+  @Column({ type: 'bit', default: false })
+  pre_open: boolean;
+
+  /** Quem completou a abertura que outra pessoa começou (mecânico na pré-OS, escritório no cliente). */
+  @ManyToOne(() => Users, { nullable: true })
+  @JoinColumn({ name: 'completed_by_user_id' })
+  completedBy: Users | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  completed_at: Date | null;
+
   /** Anotações do escritório — NUNCA vão pra página pública nem pro laudo. */
   @Column({ type: 'nvarchar', length: 'max', nullable: true })
   internal_notes: string | null;
