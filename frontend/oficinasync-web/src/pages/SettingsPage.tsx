@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { KeyRound, Loader2, LogOut, Percent } from "lucide-react";
+import { Bell, KeyRound, Loader2, LogOut, Percent } from "lucide-react";
 import { BigButton } from "@/components/kit";
 import { useShellMode } from "@/components/shell/ModeContext";
 import { logout } from "@/lib/session";
@@ -10,7 +10,7 @@ import { PasswordStrength } from "@/components/fields/PasswordStrength";
 import { apiFetch } from "@/lib/api";
 import { isStrongPassword } from "@/lib/validators";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
-import { useMe } from "@/lib/me";
+import { isOfficeRole, useMe } from "@/lib/me";
 import { resetTour } from "@/lib/tours";
 import { fieldClass } from "@/components/kit";
 
@@ -71,6 +71,26 @@ export function SettingsPage() {
                   Minhas comissões
                 </BigButton>
               </section>
+            )}
+
+            {isOfficeRole(me?.role) && (
+              <div className="mt-6 rounded-3xl border border-border bg-card p-6">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-5 w-5 text-brand" />
+                  <h2 className="text-lg font-semibold">Lembretes de serviço</h2>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  De quanto em quanto tempo ou KM cada serviço precisa ser refeito (troca de óleo, fluido de freio...). O escritório vê quem está vencendo e manda a mensagem pelo WhatsApp.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => navigate("/lembretes/prazos")}>
+                    Configurar prazos
+                  </Button>
+                  <Button variant="ghost" onClick={() => navigate("/lembretes")}>
+                    Ver lembretes
+                  </Button>
+                </div>
+              </div>
             )}
 
             <div className="mt-6 rounded-3xl border border-border bg-card p-6">
