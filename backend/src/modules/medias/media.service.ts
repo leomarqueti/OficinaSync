@@ -49,7 +49,19 @@ export class MediaService {
         [tenantId],
       );
 
-    return Number(row?.total ?? 0) + Number(partRows[0]?.total ?? 0);
+    // fotos mandadas no chat interno da equipe também
+    const chatRows: Array<{ total: string | number }> =
+      await this.mediaRepository.manager.query(
+        `SELECT COALESCE(SUM(CAST(photo_size AS BIGINT)), 0) AS total
+           FROM chat_messages WHERE tenant_id = @0`,
+        [tenantId],
+      );
+
+    return (
+      Number(row?.total ?? 0) +
+      Number(partRows[0]?.total ?? 0) +
+      Number(chatRows[0]?.total ?? 0)
+    );
   }
 
   async create(

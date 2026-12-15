@@ -19,6 +19,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         navigateFallbackDenylist: [/^\/api/],
+        // avisos do chat interno com o app fechado (push + clique abre a conversa)
+        importScripts: ["chat-sw.js"],
       },
       manifest: {
         name: "OficinaSync",

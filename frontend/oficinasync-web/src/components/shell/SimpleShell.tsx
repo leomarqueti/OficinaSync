@@ -1,7 +1,9 @@
-import { Home, Plus, Search, UserRound } from "lucide-react";
+import { Home, MessageCircle, Plus, Search, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { unreadLabel } from "@/lib/chat";
+import { useChatState } from "@/lib/chatClient";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { ModeSwitch } from "./ModeSwitch";
@@ -9,23 +11,45 @@ import { ModeSwitch } from "./ModeSwitch";
 const NAV = [
   { to: "/dashboard", label: "Início", icon: Home, match: (p: string) => p === "/dashboard" },
   { to: "/veiculos", label: "Buscar", icon: Search, match: (p: string) => p.startsWith("/veiculos") || p.startsWith("/clientes") },
+  { to: "/conversas", label: "Conversas", icon: MessageCircle, match: (p: string) => p.startsWith("/conversas") },
   { to: "/configuracoes", label: "Eu", icon: UserRound, match: (p: string) => p.startsWith("/configuracoes") || p.startsWith("/comissoes") },
 ] as const;
 
-function NavButton({ item, active }: { item: (typeof NAV)[number]; active: boolean }) {
+function NavButton({
+  item,
+  active,
+  badge,
+  urgent,
+}: {
+  item: (typeof NAV)[number];
+  active: boolean;
+  badge?: string;
+  urgent?: boolean;
+}) {
   const navigate = useNavigate();
   return (
     <button
       type="button"
       aria-current={active ? "page" : undefined}
+      aria-label={badge ? `${item.label}, ${badge} sem ler` : undefined}
       onClick={() => navigate(item.to)}
       className={cn(
-        "flex min-h-14 min-w-16 flex-col items-center justify-center gap-1 rounded-xl text-xs font-bold",
+        "relative flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-bold",
         active ? "text-brand" : "text-white/70",
       )}
     >
       <item.icon className="h-7 w-7" aria-hidden="true" />
       {item.label}
+      {badge ? (
+        <span
+          className={cn(
+            "absolute -top-1 right-0 min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-extrabold leading-tight",
+            urgent ? "animate-pulse bg-red-500 text-white" : "bg-brand text-brand-foreground",
+          )}
+        >
+          {badge}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -34,7 +58,8 @@ function NavButton({ item, active }: { item: (typeof NAV)[number]; active: boole
 export function SimpleShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const [home, search, me] = NAV;
+  const [home, search, chat, me] = NAV;
+  const live = useChatState();
 
   return (
     <div className="app-glow min-h-screen text-foreground">
@@ -70,6 +95,14 @@ export function SimpleShell({ children }: { children: ReactNode }) {
               <Plus className="h-8 w-8" aria-hidden="true" />
               Carro
             </button>
+          </li>
+          <li>
+            <NavButton
+              item={chat}
+              active={chat.match(pathname)}
+              badge={unreadLabel(live.unreadTotal)}
+              urgent={live.urgent}
+            />
           </li>
           <li>
             <NavButton item={me} active={me.match(pathname)} />
