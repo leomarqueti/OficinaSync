@@ -26,6 +26,7 @@ import { JwtAuthGuard } from '../AuthModule/jwt-auth.guard';
 import { ResponseServiceOrderDto } from './dto/response-serviceOrder-dto';
 import { plainToInstance } from 'class-transformer';
 import { Status } from './status.enum';
+import { CancelServiceOrderDto } from './dto/cancel-serviceOrder.dto';
 
 @Controller('service_orders')
 export class ServiceOrdersController {
@@ -120,6 +121,26 @@ export class ServiceOrdersController {
     @Body() dto: CompleteOpeningDto,
   ) {
     return this.serviceOrdersService.completeOpening(id, dto, req.user.sub);
+  }
+
+  /** Só escritório: cancela a OS que ainda está na oficina (precisa do motivo). */
+  @Patch('/:id/cancel')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async cancel(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CancelServiceOrderDto,
+  ) {
+    return this.serviceOrdersService.cancel(id, dto.reason, req.user.sub);
+  }
+
+  /** Só escritório: reabre a OS finalizada ou cancelada. */
+  @Patch('/:id/reopen')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async reopen(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.serviceOrdersService.reopen(id, req.user.sub);
   }
 
   @Patch('/:id/finish')

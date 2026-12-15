@@ -34,6 +34,12 @@ import {
   PreOpenServiceOrderDto,
 } from './dto/pre-open-serviceOrder.dto';
 import { isValidPlate, normalizePlate } from './plate';
+import {
+  canCancel,
+  canReopen,
+  cleanReason,
+  statusAfterReopen,
+} from './order-lifecycle';
 
 // Mesmo label usado em OsCreateWizardPage.tsx pra foto fixa de entrada "front".
 const FRONT_PHOTO_LABEL = 'Frente do veículo';
@@ -151,6 +157,7 @@ export class ServiceOrdersService {
         tenant: true,
         user: true,
         completedBy: true,
+        cancelledBy: true,
         client: true,
         car: {
           client: true,
@@ -228,6 +235,20 @@ export class ServiceOrdersService {
           }
         : null,
       completed_at: serviceOrder.completed_at,
+
+      // cancelada pelo escritório: o motivo é interno (a página do cliente só sabe que foi cancelada)
+      cancelled: serviceOrder.cancelled_at
+        ? {
+            at: serviceOrder.cancelled_at,
+            reason: serviceOrder.cancel_reason,
+            by: serviceOrder.cancelledBy
+              ? {
+                  user_id: serviceOrder.cancelledBy.user_id,
+                  name: serviceOrder.cancelledBy.name,
+                }
+              : null,
+          }
+        : null,
 
       car: {
         car_id: serviceOrder.car.car_id,
@@ -434,6 +455,8 @@ export class ServiceOrdersService {
         mileage_in: serviceOrder.mileage_in ?? serviceOrder.car.mileage_in,
         photo_url: photoUrls[index],
         pre_open: serviceOrder.pre_open,
+        cancelled_at: serviceOrder.cancelled_at,
+        cancel_reason: serviceOrder.cancel_reason,
         opened_by: { name: serviceOrder.user.name, role: serviceOrder.user.role },
         tenant: {
           name: serviceOrder.tenant.name,
@@ -904,6 +927,14 @@ export class ServiceOrdersService {
       );
     }
 
+    if (order.status === Status.CANCELLED) {
+      throw new ConflictException({
+        message:
+          'Essa OS foi cancelada. O escritório precisa reabrir antes de finalizar.',
+        cancelled: true,
+      });
+    }
+
     if (order.pre_open) {
       throw new ConflictException({
         message:
@@ -939,6 +970,81 @@ export class ServiceOrdersService {
     const saved = await this.serviceOrdersRepository.save(order);
 
     return saved;
+  }
+
+  /** Escritório cancela a OS que ainda está na oficina (aberta por engano, cliente desistiu...). */
+  async cancel(orderId: number, rawReason: string, userId: number) {
+    const { order, user } = await this.loadForOffice(orderId, userId);
+
+    if (!canCancel(order.status)) {
+      throw new ConflictException(
+        order.status === Status.CANCELLED
+          ? 'Essa OS já está cancelada.'
+          : 'Essa OS já foi finalizada. Reabra antes de cancelar.',
+      );
+    }
+    const reason = cleanReason(rawReason);
+    if (!reason) {
+      throw new BadRequestException(
+        'Escreva o motivo do cancelamento (pelo menos 3 letras).',
+      );
+    }
+
+    order.status = Status.CANCELLED;
+    order.cancelled_at = new Date();
+    order.cancel_reason = reason;
+    order.cancelledBy = user;
+    await this.serviceOrdersRepository.save(order);
+
+    return {
+      service_order_id: order.service_order_id,
+      status: order.status,
+      cancelled_at: order.cancelled_at,
+      cancel_reason: order.cancel_reason,
+    };
+  }
+
+  /**
+   * Escritório reabre a OS finalizada (faltou algo) ou cancelada (cancelou por engano).
+   * Finalizada perde a data de fim, então sai das comissões e dos lembretes até finalizar de novo.
+   */
+  async reopen(orderId: number, userId: number) {
+    const { order } = await this.loadForOffice(orderId, userId);
+
+    if (!canReopen(order.status)) {
+      throw new ConflictException('Essa OS já está aberta.');
+    }
+
+    const hasWork = (order.sections ?? []).some(
+      (section) =>
+        section.type !== SectionType.INTAKE &&
+        section.type !== SectionType.CHECKIN,
+    );
+    order.status = statusAfterReopen(hasWork);
+    order.finished_at = null;
+    order.cancelled_at = null;
+    order.cancel_reason = null;
+    order.cancelledBy = null;
+    await this.serviceOrdersRepository.save(order);
+
+    return { service_order_id: order.service_order_id, status: order.status };
+  }
+
+  private async loadForOffice(orderId: number, userId: number) {
+    const order = await this.findEntityById(orderId);
+    const user = await this.usersService.findById(userId);
+
+    if (!user.tenant || order.tenant.id !== user.tenant.id) {
+      throw new ForbiddenException(
+        'Essa ordem de serviço não pertence ao tenant do usuário.',
+      );
+    }
+    if (!isOffice(user.role)) {
+      throw new ForbiddenException(
+        'Só o escritório (dono ou recepção) pode cancelar ou reabrir uma OS.',
+      );
+    }
+    return { order, user };
   }
 
   async setPromoVideoStatus(
