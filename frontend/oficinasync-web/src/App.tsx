@@ -31,6 +31,8 @@ const PublicServiceOrderPage = lazy(() => import('./pages/PublicServiceOrderPage
 const OsSheetPage = lazy(() => import('./pages/OsSheetPage').then((m) => ({ default: m.OsSheetPage })))
 const OsOfficePage = lazy(() => import('./pages/OsOfficePage').then((m) => ({ default: m.OsOfficePage })))
 const OsWorkPage = lazy(() => import('./pages/OsWorkPage').then((m) => ({ default: m.OsWorkPage })))
+const ChatListPage = lazy(() => import('./pages/ChatPage').then((m) => ({ default: m.ChatListPage })))
+const ChatThreadPage = lazy(() => import('./pages/ChatPage').then((m) => ({ default: m.ChatThreadPage })))
 const OsFinishPage = lazy(() => import('./pages/OsFinishPage').then((m) => ({ default: m.OsFinishPage })))
 
 function PageLoader() {
@@ -104,6 +106,22 @@ function App() {
             element={
               <AppShell>
                 <TeamPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/conversas"
+            element={
+              <AppShell>
+                <ChatListPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/conversas/:id"
+            element={
+              <AppShell>
+                <ChatThreadPage />
               </AppShell>
             }
           />

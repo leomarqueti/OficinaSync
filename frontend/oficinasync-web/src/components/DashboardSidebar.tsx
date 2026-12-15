@@ -1,4 +1,4 @@
-import { Bell, Car, Home, LogOut, Percent, Radio, Settings, Users, Wrench } from "lucide-react";
+import { Bell, Car, Home, LogOut, MessageCircle, Percent, Radio, Settings, Users, Wrench } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BrandLogo, BrandSymbol } from "@/components/brand/BrandLogo";
 import { ModeSwitch } from "@/components/shell/ModeSwitch";
@@ -14,18 +14,22 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { unreadLabel } from "@/lib/chat";
+import { useChatState } from "@/lib/chatClient";
 import { isOfficeRole, useMe } from "@/lib/me";
 import { logout } from "@/lib/session";
 
-type Item = { to: string; label: string; icon: typeof Home; show?: boolean };
+type Item = { to: string; label: string; icon: typeof Home; show?: boolean; badge?: string; urgent?: boolean };
 
 export function DashboardSidebar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { me } = useMe();
+  const live = useChatState();
 
   const items: Item[] = [
     { to: "/dashboard", label: "Início", icon: Home },
+    { to: "/conversas", label: "Conversas", icon: MessageCircle, badge: unreadLabel(live.unreadTotal), urgent: live.urgent },
     { to: "/clientes", label: "Clientes", icon: Users },
     { to: "/veiculos", label: "Veículos", icon: Car },
     { to: "/equipe", label: "Equipe", icon: Wrench, show: me?.role === "owner" },
@@ -59,6 +63,18 @@ export function DashboardSidebar() {
                     >
                       <item.icon />
                       <span>{item.label}</span>
+                      {item.badge ? (
+                        <span
+                          aria-label={`${item.badge} sem ler`}
+                          className={
+                            item.urgent
+                              ? "ml-auto animate-pulse rounded-full bg-red-500 px-2 py-0.5 text-xs font-extrabold text-white group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:-right-1 group-data-[collapsible=icon]:-top-1 group-data-[collapsible=icon]:px-1"
+                              : "ml-auto rounded-full bg-brand px-2 py-0.5 text-xs font-extrabold text-brand-foreground group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:-right-1 group-data-[collapsible=icon]:-top-1 group-data-[collapsible=icon]:px-1"
+                          }
+                        >
+                          {item.badge}
+                        </span>
+                      ) : null}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useStartChat } from "@/lib/chatClient";
 import { useMe } from "@/lib/me";
 import { modeFor, readModePreference, saveModePreference, type AppMode } from "@/lib/mode";
 import { ControlShell } from "./ControlShell";
@@ -19,6 +20,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { me, loading } = useMe();
   // escolha feita nesta tela; sem ela, lê o storage na hora (síncrono) — nunca renderiza o modo errado antes
   const [override, setOverride] = useState<AppMode | null>(null);
+  // chat interno ao vivo: uma ligação por aba, de pé em todas as telas
+  useStartChat(me?.user_id ?? null);
   const preference = override ?? (me ? readModePreference(safeStorage(), me.user_id) : null);
 
   const mode = me ? modeFor(me.role, preference) : null;

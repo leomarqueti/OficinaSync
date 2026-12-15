@@ -27,6 +27,7 @@ import { HealthModule } from './modules/health/health.module';
 import { ObdModule } from './modules/obd/obd.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
+import { ChatModule } from './modules/chat/chat.module';
 
 export const PASSWORD_PEPPER = 'PASSWORD_PEPPER';
 
@@ -93,6 +94,7 @@ export const PASSWORD_PEPPER = 'PASSWORD_PEPPER';
     ObdModule,
     InternalModule,
     RemindersModule,
+    ChatModule,
   ],
   controllers: [],
   providers: [

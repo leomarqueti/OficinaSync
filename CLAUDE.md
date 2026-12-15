@@ -572,6 +572,18 @@ Spec: `docs/superpowers/specs/2026-10-21-funcionario-sem-email-design.md`; plano
 - Frontend: `/lembretes` (abas Para lembrar / Adiados / Já lembrados / Não precisa; mensagem editável, "Abrir no WhatsApp", "Copiar", "Já mandei, marcar como lembrado") e `/lembretes/prazos` (modelos prontos: troca de óleo 6 meses/10.000 km, limpeza de bicos, velas, fluido de freio, higienização do ar, bateria). Item "Lembretes" no menu e cartão nas Configurações, só para o escritório. Lógica em `src/lib/reminders.ts` (teste em `ui-tests/unit/reminders.test.ts`; tela em `ui-tests/e2e/lembretes.spec.ts`).
 - Convive com as **recomendações extras** (itens que o cliente recusou, para lembrar na próxima visita): lá é "o que ficou para depois nesta OS"; aqui é "chamar o cliente de volta pelo prazo do serviço". Não se misturam.
 
+### Chat interno da equipe (2026-12-15, branch `feat/chat-interno`, sem merge)
+- Pedido do Leonardo: "um sistema de conversa, tipo um WhatsApp interno, com notificação que chama atenção, faça um barulho alto, tanto mensagem particular entre duas pessoas, como uma parte onde todo mundo está". Só a equipe da mesma oficina conversa; nada vai para o cliente.
+- Backend: `backend/src/modules/chat/` (`ChatModule`). Tabelas `chat_conversations` (`kind` group|direct, `member_key` único por oficina: `group` ou `dm:<menor id>:<maior id>`), `chat_messages` (texto até 2000, `urgent`, foto no MinIO), `chat_reads` (até qual mensagem cada um leu), `push_subscriptions` (aparelhos com aviso ligado) e `app_settings` (chave/valor; guarda as chaves VAPID). Migration `1797500000000-InternalChat`.
+- Rotas (`/chat`, qualquer cargo logado): `GET conversations` (grupo "Oficina toda" primeiro, depois cada colega ativo), `GET unread`, `POST direct/:userId`, `GET conversations/:id`, `GET conversations/:id/messages?before=&limit=`, `POST conversations/:id/messages` (multipart: `body`, `urgent`, `photo`), `POST conversations/:id/read`, `GET stream` (ao vivo), `GET push/key`, `POST push/subscribe`, `POST push/unsubscribe`. Conversa de outra oficina ou particular de outras pessoas: 404 (nem o dono lê particular dos outros).
+- Funcionário desativado: o `JwtAuthGuard` já barra; a ligação ao vivo dele é fechada no próximo "ping" (25 s); some da lista; ninguém consegue mandar mensagem para ele. Quem entra depois não herda as mensagens antigas do grupo como não lidas.
+- Ao vivo por **Server-Sent Events** com `fetch` (manda o login no cabeçalho). Uma conexão por aba em vez de ficar perguntando, porque a oficina toda sai pelo mesmo IP (limite de 60/min por rota). O registro das conexões fica na memória do processo: **funciona com um só container de API**; com mais de um, precisa de Redis pub/sub. As rotas de mensagem/leitura têm limite de 300/min.
+- Aviso com o app fechado: **Web Push sem biblioteca** (`web-push.ts`: criptografia RFC 8291 e assinatura VAPID RFC 8292 com o `crypto` do Node, testada com o vetor oficial da RFC). Chaves VAPID: `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` no `.env` ou, sem elas, criadas na primeira vez e guardadas em `app_settings`. Só aceita endereços de push dos serviços conhecidos (Google, Mozilla, Apple, Microsoft), para o servidor não ser usado para chamar outros sites. Assinatura que volta 404/410 é apagada.
+- Fotos do chat contam no limite de armazenamento da oficina (`MediaService.getTenantUsageBytes`).
+- Frontend: `/conversas` (lista + cartão "Ligar avisos" / "Testar som" / som ligado ou desligado) e `/conversas/:id` (tela cheia no modo simples; balões, foto pela câmera ou galeria com compressão, "Chamar atenção" que toca alarme nos outros). Item "Conversas" com selinho de não lidas no menu lateral e na barra de baixo do mecânico (vermelho piscando quando tem "chamar atenção"). Arquivos: `src/lib/chat.ts` (regras puras), `src/lib/chatClient.ts` (ligação ao vivo, selinho, balão "Abrir", título da aba, ícone do app), `src/lib/alertSound.ts` (bipe alto gerado pelo navegador, sem arquivo de áudio; alarme de ~4 s para "chamar atenção"), `public/chat-sw.js` (entra no service worker do PWA por `workbox.importScripts`). Ao sair da conta o aparelho para de receber avisos.
+- Limites do navegador: o som só toca depois do primeiro toque na tela (regra dos navegadores). No iPhone a notificação com o app fechado só funciona com o app instalado na tela de início (iOS 16.4+).
+- Testes: `backend/src/modules/chat/*.spec.ts` (lógica e push), `backend/test/chat.e2e-spec.ts` (11, com banco e MinIO), `ui-tests/unit/chat.test.ts`.
+
 ### Agentes por área (time de subagentes do projeto)
 
 Definições em `.claude/agents/` (carregam ao abrir a sessão; `/agents` lista). Cada um é dono de uma área e conhece as regras deste arquivo. Eles trabalham **sob demanda** (não ficam vigiando sozinhos); rotinas recorrentes precisam de uma tarefa agendada.
@@ -609,6 +621,9 @@ DB_USER=sa
 DB_PASS=...
 DB_NAME=...
 FRONTEND_URL=http://localhost:5173
+# opcional (chat interno): sem elas, as chaves de aviso são criadas e guardadas no banco
+VAPID_PUBLIC_KEY=...
+VAPID_PRIVATE_KEY=...
 ```
 
 ### Migrations do TypeORM (feito — `synchronize: false`)
